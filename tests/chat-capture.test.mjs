@@ -96,6 +96,7 @@ test('native app keeps a captured chat whole at startup with MCP off, and puts n
   await startAndCapture('다음 수집에서 보이는 새 답변');
   assert.equal(kept(), await readFile(rollout, 'utf8'), 'the kept file follows the grown session');
   const replay = record('scan-local-chats');
+  assert.deepEqual(Object.keys(replay).sort(), ['daily', 'originals', 'outcome', 'project']);
   assert.equal(replay.outcome, 'scanned');
   assert.deepEqual(replay.originals, {archived: 0, unchanged: 1, failed: 0, locked: 0});
   assert.deepEqual(entries(), [], 'the diary gets no copy of the chat');

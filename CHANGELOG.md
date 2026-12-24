@@ -18,7 +18,7 @@
 - 채팅 자동 수집의 ‘켜기’·‘끄기’, 원문 보관, 하루 기록과 프로젝트 기록의 다이어리 표시는 그대로다. 수집하는 때도 그대로다(앱을 켤 때, 프로젝트 화면을 열 때, 한 시간마다).
 - 이미 다이어리에 있는 발췌는 앱이 고치거나 지우지 않는다. 목록, 검색, `record list --origin chat`에서 전처럼 보인다. 지워도 다시 생기지 않는다.
 - 알림 "로컬 채팅 N건을 프로젝트 이력에 반영했습니다."와 오류 "로컬 채팅 파일 N개를 읽지 못했습니다."가 없어진다.
-- 명령 `record scan-codex-chats`를 없앴다. `record scan-local-chats`의 결과에서 `report`와 `message`가 빠진다. Codex 사용자 폴더를 찾지 못했을 때의 `outcome`은 `error`(종료 코드 1)에서 다른 실패와 같은 `attention`(종료 코드 2)으로 바뀐다.
+- 명령 `record scan-codex-chats`를 없앴다. `record scan-local-chats`의 결과에서 `report`와 `message`가 빠진다. Codex 사용자 폴더의 위치를 정하지 못했을 때(`CODEX_HOME`과 `USERPROFILE`이 모두 없음)의 `outcome`은 `error`(종료 코드 1)에서 다른 실패와 같은 `attention`(종료 코드 2)으로 바뀐다. 채팅 수집을 켠 프로젝트가 없으면 찾을 필요가 없으므로 `scanned`다.
 - DB 형식은 18 그대로다. 발췌와 세션을 잇던 표 `codex_chat_sessions`는 비우지 않고 남긴다. 0.45.0으로 되돌려도 DB를 연다.
 
 ## 0.45.0 · 예전 포트폴리오 경로 제거

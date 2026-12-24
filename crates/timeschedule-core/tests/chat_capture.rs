@@ -95,7 +95,7 @@ fn of_two_projects_on_one_folder_the_captured_one_owns_it_and_two_captured_are_r
 
 /// Version 12 is the last one before the upgrade steps that touch the chat tables.
 #[test]
-fn a_version_12_diary_keeps_its_chat_excerpts_and_its_switch() {
+fn a_version_12_diary_keeps_its_chat_excerpts_their_links_and_its_switch() {
     let dir = Temp::new();
     let db = dir.0.join("schedule.db");
     let store = Storage::open(&db).unwrap();
@@ -131,10 +131,26 @@ fn a_version_12_diary_keeps_its_chat_excerpts_and_its_switch() {
         (
             entry.title.as_str(),
             entry.body.as_str(),
-            entry.source_body.as_str()
+            entry.source_body.as_str(),
+            entry.source_ref.as_deref()
         ),
-        ("Codex 채팅 · 파란 우산", "고친 글", "원래 글")
+        (
+            "Codex 채팅 · 파란 우산",
+            "고친 글",
+            "원래 글",
+            Some("codex-chat:p:s")
+        )
     );
+    // 0.45.0 makes an excerpt again when its session has no row here.
+    let link = rusqlite::Connection::open(&db)
+        .unwrap()
+        .query_row(
+            "SELECT session_id,entry_id,file_size FROM codex_chat_sessions",
+            [],
+            |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
+        )
+        .unwrap();
+    assert_eq!(link, ("s".to_owned(), chat, -1));
     assert!(store.chat_capture_enabled(&id).unwrap());
     // Claude Code became a source later: a switch from before it is on for Codex alone.
     assert_eq!(captured(&store), [(true, false)]);

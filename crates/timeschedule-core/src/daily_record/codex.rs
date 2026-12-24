@@ -66,26 +66,26 @@ pub(super) fn read<R: std::io::BufRead>(
             }
         };
         // A row that names another session is one a fork copied from its parent.
-        let message = match item["type"].as_str().filter(|_| named) {
-            Some("UserMessage") => {
-                if item["client_id"].as_str().is_some_and(|id| !id.is_empty()) {
-                    Some((Role::Human, text(item)))
-                } else {
-                    parsed.unmarked |= opened_by_person;
-                    Some((Role::Delegated, text(item)))
+        let message =
+            match item["type"].as_str().filter(|_| named) {
+                Some("UserMessage") => {
+                    if item["client_id"].as_str().is_some_and(|id| !id.is_empty()) {
+                        Some((Role::Human, text(item)))
+                    } else {
+                        parsed.unmarked |= opened_by_person;
+                        Some((Role::Delegated, text(item)))
+                    }
                 }
-            }
-            Some("AgentMessage") => Some((Role::Ai, text(item))),
-            Some("CommandExecution") => item["exit_code"]
-                .as_i64()
-                .filter(|code| *code != 0)
-                .and_then(|code| {
-                    let output = item["aggregated_output"].as_str().unwrap_or("");
-                    command::diagnostics(output, Some(code), false)
-                })
-                .map(|evidence| (Role::Check, evidence)),
-            _ => None,
-        };
+                Some("AgentMessage") => Some((Role::Ai, text(item))),
+                Some("CommandExecution") => item["exit_code"]
+                    .as_i64()
+                    .filter(|code| *code != 0)
+                    .map(|code| {
+                        let output = item["aggregated_output"].as_str().unwrap_or("");
+                        (Role::Check, command::diagnostics(output, Some(code)))
+                    }),
+                _ => None,
+            };
         match (message, key) {
             (Some((role, text)), key) => parsed.items.push(Item {
                 key,

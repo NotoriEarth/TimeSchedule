@@ -290,9 +290,7 @@ impl Reader<'_> {
                             .find_map(|l| l.trim().strip_prefix("Exit code ")?.parse::<i64>().ok())
                     });
                     (failed || code.is_some_and(|c| c != 0))
-                        .then(|| command::diagnostics(&text, code, failed))
-                        .flatten()
-                        .map(|evidence| (Role::Check, evidence, Vec::new()))
+                        .then(|| (Role::Check, command::diagnostics(&text, code), Vec::new()))
                 }
                 _ => None,
             };

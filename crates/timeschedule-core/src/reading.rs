@@ -68,8 +68,9 @@ impl Origin {
         Self::Manual,
         Self::Other,
     ];
-    /// What is read when no origin is named: all but the chat excerpts. They are most
-    /// of the text, and `transcript` reads the same dialogue whole and by speaker.
+    /// What is read when no origin is named: all but the chat excerpts. A diary that has
+    /// them has most of its text in them, and `transcript` reads the same dialogue whole
+    /// and by speaker.
     pub const DEFAULT: [Origin; 5] = [
         Self::Daily,
         Self::Agent,
