@@ -3,12 +3,23 @@ use std::{
     env, fs,
     io::{Read, Write},
     path::{Path, PathBuf},
-    process::{Command, Stdio},
+    process::{Child, Command, ExitStatus, Stdio},
     sync::{mpsc, Arc, Mutex},
     time::{Duration, Instant},
 };
 
 pub const MODEL: &str = "gpt-6.1-terra";
+
+/// Whether `id` can be given to Codex as a model name: letters, digits and `. _ : / -`,
+/// starting with a letter or digit so it is never read as an option. Not whether there
+/// is such a model.
+pub fn is_model_id(id: &str) -> bool {
+    id.len() <= 100
+        && id.starts_with(|c: char| c.is_ascii_alphanumeric())
+        && id
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || "._:/-".contains(c))
+}
 
 fn executable() -> Result<PathBuf, String> {
     let name = if cfg!(windows) { "codex.exe" } else { "codex" };
@@ -36,6 +47,129 @@ fn executable() -> Result<PathBuf, String> {
         }
     }
     Err("Codex CLI를 찾을 수 없습니다. Codex를 설치하고 로그인해 주세요.".into())
+}
+
+/// The Codex CLI, to be run without a console window.
+fn codex() -> Result<Command, String> {
+    #[allow(unused_mut)]
+    let mut cmd = Command::new(executable()?);
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        cmd.creation_flags(0x08000000);
+    }
+    Ok(cmd)
+}
+
+/// A model Codex offers.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Model {
+    /// What `Call::model` takes, such as `gpt-6.1-terra`.
+    pub id: String,
+    /// What Codex calls it, such as `GPT-6.1 Terra`.
+    pub name: String,
+}
+
+/// How long the list of models is waited for. It takes about two seconds.
+const MODELS_TIMEOUT: Duration = Duration::from_secs(20);
+/// Bytes of the list accepted. It was 0.9 MB with Codex 0.180: each model comes with its
+/// instructions.
+const MODELS_LIMIT: u64 = 16 << 20;
+
+/// The models the installed Codex offers the logged-in account, in Codex's order. Codex
+/// may ask its service for the list, but no model is called.
+///
+/// `codex debug models` is a debugging command, so its output may change: whoever asks
+/// needs something to show without it.
+pub fn models() -> Result<Vec<Model>, String> {
+    let mut cmd = codex()?;
+    // Not the folder the app was started in: a project there may have its own settings.
+    cmd.current_dir(env::temp_dir()).args(["debug", "models"]);
+    listed(&output_of(cmd, MODELS_TIMEOUT, MODELS_LIMIT)?)
+}
+
+/// The models of Codex's catalog that it lists for choosing.
+fn listed(catalog: &[u8]) -> Result<Vec<Model>, String> {
+    #[derive(Deserialize)]
+    struct Catalog {
+        models: Vec<Entry>,
+    }
+    #[derive(Deserialize)]
+    struct Entry {
+        slug: String,
+        display_name: Option<String>,
+        visibility: Option<String>,
+    }
+    let catalog: Catalog = serde_json::from_slice(catalog)
+        .map_err(|e| format!("Codex의 모델 목록을 읽지 못했습니다. {e}"))?;
+    let models: Vec<Model> = catalog
+        .models
+        .into_iter()
+        .filter(|m| m.visibility.as_deref() == Some("list") && is_model_id(&m.slug))
+        .map(|m| Model {
+            name: m.display_name.unwrap_or_else(|| m.slug.clone()),
+            id: m.slug,
+        })
+        .collect();
+    if models.is_empty() {
+        return Err("Codex의 모델 목록이 비어 있습니다.".into());
+    }
+    Ok(models)
+}
+
+/// What `cmd` prints, up to `limit` bytes, when it ends well within `timeout`. As in
+/// `drive`, a reading thread whose pipe a process `cmd` started still holds is left
+/// behind until that process ends.
+fn output_of(mut cmd: Command, timeout: Duration, limit: u64) -> Result<Vec<u8>, String> {
+    let deadline = Instant::now() + timeout;
+    let mut child = cmd
+        .stdin(Stdio::null())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::null())
+        .spawn()
+        .map_err(|e| format!("Codex CLI를 시작하지 못했습니다. {e}"))?;
+    let output = child.stdout.take().expect("piped stdout");
+    let (done, read) = mpsc::channel();
+    std::thread::spawn(move || {
+        let mut bytes = Vec::new();
+        let result = output.take(limit + 1).read_to_end(&mut bytes);
+        let _ = done.send(result.map(|_| bytes));
+    });
+    match wait(&mut child, deadline) {
+        Err(e) => return Err(format!("Codex 실행 상태를 확인할 수 없습니다. {e}")),
+        Ok(None) => {
+            return Err(format!(
+                "Codex가 {}초 안에 답하지 않았습니다.",
+                timeout.as_secs()
+            ))
+        }
+        Ok(Some(status)) if !status.success() => {
+            return Err(format!("Codex가 오류로 끝났습니다({status})."))
+        }
+        Ok(Some(_)) => {}
+    }
+    match read.recv_timeout(PIPE_GRACE) {
+        Ok(Ok(bytes)) if bytes.len() as u64 <= limit => Ok(bytes),
+        Ok(Ok(_)) => Err("Codex의 답이 너무 큽니다.".into()),
+        Ok(Err(e)) => Err(format!("Codex의 답을 읽지 못했습니다. {e}")),
+        Err(_) => Err("Codex의 답이 끝나지 않았습니다.".into()),
+    }
+}
+
+/// How `child` ended, or `None` when it was still running at `deadline`. It is stopped
+/// then, and when its state cannot be read.
+fn wait(child: &mut Child, deadline: Instant) -> std::io::Result<Option<ExitStatus>> {
+    loop {
+        match child.try_wait() {
+            Ok(Some(status)) => return Ok(Some(status)),
+            Ok(None) if Instant::now() < deadline => std::thread::sleep(Duration::from_millis(100)),
+            ended => {
+                let _ = child.kill();
+                let _ = child.wait();
+                return ended;
+            }
+        }
+    }
 }
 
 /// One model call through `codex exec`.
@@ -101,14 +235,24 @@ const EVENT_LINE_LIMIT: usize = 64 * 1024;
 /// process it started still holds them.
 const PIPE_GRACE: Duration = Duration::from_secs(2);
 
-/// Reads Codex's `--json` output as it comes, keeping the usage of the last
-/// `turn.completed` event and at most `EVENT_LINE_LIMIT` bytes of the line being read.
+/// What Codex's `--json` output has said so far.
+#[derive(Debug, Clone, Default)]
+struct Seen {
+    /// Of the last `turn.completed`.
+    usage: Usage,
+    /// The last turn failed (`turn.failed`), and why. An `error` event is not one: Codex
+    /// also prints it for a request it then tries again.
+    failure: Option<String>,
+}
+
+/// Reads Codex's `--json` output as it comes, keeping what `Seen` holds and at most
+/// `EVENT_LINE_LIMIT` bytes of the line being read.
 #[derive(Default)]
 struct Events {
     line: Vec<u8>,
     /// The line being read is over the limit: the rest of it is skipped.
     over: bool,
-    usage: Usage,
+    seen: Seen,
 }
 
 impl Events {
@@ -135,12 +279,18 @@ impl Events {
             if let Ok(event) = serde_json::from_slice::<serde_json::Value>(&self.line) {
                 if event["type"] == "turn.completed" {
                     let n = |key: &str| event["usage"][key].as_u64();
-                    self.usage = Usage {
-                        input_tokens: n("input_tokens"),
-                        cached_input_tokens: n("cached_input_tokens"),
-                        output_tokens: n("output_tokens"),
-                        reasoning_output_tokens: n("reasoning_output_tokens"),
+                    self.seen = Seen {
+                        usage: Usage {
+                            input_tokens: n("input_tokens"),
+                            cached_input_tokens: n("cached_input_tokens"),
+                            output_tokens: n("output_tokens"),
+                            reasoning_output_tokens: n("reasoning_output_tokens"),
+                        },
+                        failure: None,
                     };
+                } else if event["type"] == "turn.failed" {
+                    let why = event["error"]["message"].as_str().and_then(reason);
+                    self.seen.failure = Some(why.unwrap_or("이유를 적지 않았습니다.".into()));
                 }
             }
         }
@@ -149,14 +299,28 @@ impl Events {
     }
 }
 
+/// The sentence of a `turn.failed` message, on one line. The service's own answer can
+/// come through as JSON, `{"detail": …}` or `{"error": {"message": …}}`: the sentence
+/// inside is taken.
+fn reason(message: &str) -> Option<String> {
+    let answer: serde_json::Value = serde_json::from_str(message).unwrap_or_default();
+    let sentence = answer["detail"]
+        .as_str()
+        .or_else(|| answer["error"]["message"].as_str())
+        .unwrap_or(message);
+    let line = sentence.split_whitespace().collect::<Vec<_>>().join(" ");
+    let line: String = line.chars().take(300).collect();
+    (!line.is_empty()).then_some(line)
+}
+
 /// Sends `prompt` to the model with tools, web search, plugins and MCP off, in an
 /// empty temporary folder and a read-only sandbox, and returns its last message.
 pub fn run(prompt: &str, call: &Call) -> Result<Reply, Failed> {
     let started = Instant::now();
-    let seen = Arc::new(Mutex::new(Usage::default()));
+    let seen = Arc::new(Mutex::new(Seen::default()));
     let sent = std::sync::atomic::AtomicBool::new(false);
     let result = exec(prompt, call, &seen, &sent);
-    let usage = seen.lock().map(|u| u.clone()).unwrap_or_default();
+    let usage = seen.lock().map(|s| s.usage.clone()).unwrap_or_default();
     let seconds = started.elapsed().as_secs_f64();
     match result {
         Ok(text) => Ok(Reply {
@@ -176,15 +340,10 @@ pub fn run(prompt: &str, call: &Call) -> Result<Reply, Failed> {
 fn exec(
     prompt: &str,
     call: &Call,
-    seen: &Arc<Mutex<Usage>>,
+    seen: &Arc<Mutex<Seen>>,
     sent: &std::sync::atomic::AtomicBool,
 ) -> Result<String, String> {
-    let mut cmd = Command::new(executable()?);
-    #[cfg(windows)]
-    {
-        use std::os::windows::process::CommandExt;
-        cmd.creation_flags(0x08000000);
-    }
+    let mut cmd = codex()?;
     let dir = env::temp_dir().join(format!("timeschedule-terra-{}", uuid::Uuid::new_v4()));
     fs::create_dir(&dir).map_err(|e| e.to_string())?;
     let answer = dir.join("answer.json");
@@ -226,8 +385,8 @@ fn exec(
     result
 }
 
-/// Runs `cmd` with `prompt` on its stdin, reads the usage in its stdout into `seen`, and
-/// returns within `timeout` and a moment.
+/// Runs `cmd` with `prompt` on its stdin, reads its stdout into `seen`, and returns
+/// within `timeout` and a moment.
 /// Threads of their own serve the pipes, so this can time out even if the program
 /// never reads stdin or fills stdout. A thread whose pipe is still held by a process
 /// the program started is left behind: it ends when that process does.
@@ -236,7 +395,7 @@ fn drive(
     prompt: &str,
     name: &str,
     timeout: Duration,
-    seen: &Arc<Mutex<Usage>>,
+    seen: &Arc<Mutex<Seen>>,
     sent: &std::sync::atomic::AtomicBool,
 ) -> Result<(), String> {
     let deadline = Instant::now() + timeout;
@@ -259,35 +418,37 @@ fn drive(
     std::thread::spawn(move || {
         let mut events = Events::default();
         let mut chunk = [0_u8; 8192];
-        while let Ok(read @ 1..) = output.read(&mut chunk) {
-            events.feed(&chunk[..read]);
-            if let Ok(mut usage) = shared.lock() {
-                usage.clone_from(&events.usage);
+        loop {
+            let read = output.read(&mut chunk).unwrap_or(0);
+            // The last line may come without a line end.
+            events.feed(if read == 0 { b"\n" } else { &chunk[..read] });
+            if let Ok(mut seen) = shared.lock() {
+                seen.clone_from(&events.seen);
+            }
+            if read == 0 {
+                break;
             }
         }
         let _ = done.send(());
     });
-    let status = loop {
-        match child.try_wait() {
-            Ok(Some(status)) => break status,
-            Ok(None) if Instant::now() < deadline => std::thread::sleep(Duration::from_millis(100)),
-            other => {
-                let _ = child.kill();
-                let _ = child.wait();
-                return Err(match other {
-                    Err(e) => format!("Codex 실행 상태를 확인할 수 없습니다. {e}"),
-                    _ => format!(
-                        "{name} 응답 대기 시간({}초)을 초과했습니다.",
-                        timeout.as_secs()
-                    ),
-                });
-            }
+    let status = match wait(&mut child, deadline) {
+        Ok(Some(status)) => status,
+        Ok(None) => {
+            return Err(format!(
+                "{name} 응답 대기 시간({}초)을 초과했습니다.",
+                timeout.as_secs()
+            ))
         }
+        Err(e) => return Err(format!("Codex 실행 상태를 확인할 수 없습니다. {e}")),
     };
     let until = deadline.min(Instant::now() + PIPE_GRACE);
     let left = || until.saturating_duration_since(Instant::now());
-    // The usage read so far stands whether or not the output ends in time.
+    // What was read so far stands whether or not the output ends in time.
     let _ = drained.recv_timeout(left());
+    // Codex can end a failed turn with a success status too.
+    if let Some(why) = seen.lock().ok().and_then(|s| s.failure.clone()) {
+        return Err(format!("{name} 호출 실패. Codex의 답: {why}"));
+    }
     if !status.success() {
         return Err(format!(
             "{name} 호출 실패({status}). Codex CLI 버전, 로그인 및 네트워크를 확인해 주세요."
@@ -351,7 +512,7 @@ mod tests {
         let pieces: Vec<&[u8]> = events.as_bytes().chunks(7).collect();
         for chunks in [vec![events.as_bytes()], pieces] {
             assert_eq!(
-                fed(&chunks).usage,
+                fed(&chunks).seen.usage,
                 Usage {
                     input_tokens: Some(11485),
                     cached_input_tokens: Some(8960),
@@ -361,9 +522,135 @@ mod tests {
             );
         }
         assert_eq!(
-            fed(&[b"{\"type\":\"turn.started\"}\n"]).usage,
+            fed(&[b"{\"type\":\"turn.started\"}\n"]).seen.usage,
             Usage::default()
         );
+    }
+
+    // The two lines are what Codex 0.180 printed for a server that answered HTTP 400 and
+    // 404 to a model name it does not know.
+    #[test]
+    fn a_failed_turn_says_why_in_the_words_of_the_service() {
+        let of = |line: &str| fed(&[line.as_bytes(), b"\n"]).seen.failure;
+        assert_eq!(
+            of(r#"{"type":"turn.failed","error":{"message":"{\"detail\":\"The 'no-such-model' model is not supported when using Codex with a ChatGPT account.\"}"}}"#).as_deref(),
+            Some("The 'no-such-model' model is not supported when using Codex with a ChatGPT account.")
+        );
+        assert_eq!(
+            of(r#"{"type":"turn.failed","error":{"message":"The requested model\n 'no-such-model' does not exist."}}"#).as_deref(),
+            Some("The requested model 'no-such-model' does not exist.")
+        );
+        assert_eq!(
+            of(r#"{"type":"turn.failed","error":{"message":"{\"error\":{\"message\":\"한도를 넘었습니다\"}}"}}"#).as_deref(),
+            Some("한도를 넘었습니다")
+        );
+        // Codex prints this for a request it tries again, too.
+        assert_eq!(
+            of(r#"{"type":"error","message":"Reconnecting... 1/1"}"#),
+            None
+        );
+        // A failure without a reason is still one.
+        for silent in [
+            r#"{"type":"turn.failed","error":{}}"#,
+            r#"{"type":"turn.failed","error":{"message":" "}}"#,
+        ] {
+            assert_eq!(of(silent).as_deref(), Some("이유를 적지 않았습니다."));
+        }
+        // A turn that completed after one that failed did not fail.
+        let failed = b"{\"type\":\"turn.failed\",\"error\":{\"message\":\"busy\"}}\n";
+        let completed = b"{\"type\":\"turn.completed\",\"usage\":{\"input_tokens\":1}}\n";
+        assert_eq!(fed(&[failed, completed]).seen.failure, None);
+        assert_eq!(
+            fed(&[completed, failed]).seen.failure.as_deref(),
+            Some("busy")
+        );
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn a_failed_turn_is_an_error_with_its_reason_whatever_the_exit_code() {
+        for (code, line_end) in [("0", "\n"), ("1", "\n"), ("0", "")] {
+            let dir = env::temp_dir().join(format!("timeschedule-failed-{}", uuid::Uuid::new_v4()));
+            fs::create_dir(&dir).unwrap();
+            let events = dir.join("events.jsonl");
+            fs::write(
+                &events,
+                format!(
+                    "{{\"type\":\"turn.failed\",\"error\":{{\"message\":\"no such model\"}}}}{line_end}"
+                ),
+            )
+            .unwrap();
+            let mut cmd = Command::new("cmd");
+            cmd.current_dir(&dir)
+                .args(["/C", "type", "events.jsonl", "&", "exit", code]);
+            let result = drive(
+                cmd,
+                "",
+                "gpt-x",
+                Duration::from_secs(30),
+                &Default::default(),
+                &Default::default(),
+            );
+            fs::remove_dir_all(&dir).unwrap();
+            assert_eq!(
+                result,
+                Err("gpt-x 호출 실패. Codex의 답: no such model".into())
+            );
+        }
+    }
+
+    #[test]
+    fn only_the_models_codex_lists_are_offered_in_its_order() {
+        let catalog = br#"{"models":[
+            {"slug":"gpt-b","display_name":"GPT B","visibility":"list","priority":1,"base_instructions":"..."},
+            {"slug":"gpt-hidden","display_name":"H","visibility":"hide"},
+            {"slug":"--help","display_name":"not a name","visibility":"list"},
+            {"slug":"gpt-a","visibility":"list"}]}"#;
+        let model = |id: &str, name: &str| Model {
+            id: id.into(),
+            name: name.into(),
+        };
+        assert_eq!(
+            listed(catalog),
+            Ok(vec![model("gpt-b", "GPT B"), model("gpt-a", "gpt-a")])
+        );
+        assert!(listed(br#"{"models":[]}"#).unwrap_err().contains("비어"));
+        assert!(listed(b"usage: codex")
+            .unwrap_err()
+            .contains("읽지 못했습니다"));
+    }
+
+    #[test]
+    fn a_model_id_is_never_an_option_or_a_sentence() {
+        for good in ["gpt-6.1-terra", "gpt-6-luna", "openai/gpt_6:free"] {
+            assert!(is_model_id(good), "{good}");
+        }
+        let long = "a".repeat(101);
+        for bad in ["", "-m", "--help", " gpt", "gpt 6", "모델", "a\nb", &long] {
+            assert!(!is_model_id(bad), "{bad:?}");
+        }
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn the_output_of_a_program_is_bounded_in_size_and_time() {
+        let echo = || {
+            let mut cmd = Command::new("cmd");
+            cmd.args(["/C", "echo", "12345678"]);
+            cmd
+        };
+        let soon = Duration::from_secs(30);
+        assert_eq!(output_of(echo(), soon, 64).unwrap(), b"12345678\r\n");
+        assert!(output_of(echo(), soon, 4).unwrap_err().contains("큽니다"));
+        let mut fails = Command::new("cmd");
+        fails.args(["/C", "exit", "3"]);
+        assert!(output_of(fails, soon, 64).unwrap_err().contains("오류로"));
+        let mut slow = Command::new("ping");
+        slow.args(["-n", "30", "127.0.0.1"]);
+        let started = Instant::now();
+        let error = output_of(slow, Duration::from_millis(300), 64).unwrap_err();
+        assert!(error.contains("답하지 않았습니다"), "{error}");
+        assert!(started.elapsed() < Duration::from_secs(10));
     }
 
     #[test]
@@ -371,6 +658,7 @@ mod tests {
         let usage = fed(&[
             b"{\"type\":\"turn.completed\",\"usage\":{\"input_tokens\":0,\"output_tokens\":\"7\"}}\n",
         ])
+        .seen
         .usage;
         assert_eq!(
             usage,
@@ -396,7 +684,7 @@ mod tests {
         }
         assert!(events.line.capacity() <= 2 * EVENT_LINE_LIMIT);
         events.feed(b"\"}\n{\"type\":\"turn.completed\",\"usage\":{\"input_tokens\":5}}\n");
-        assert_eq!(events.usage.input_tokens, Some(5));
+        assert_eq!(events.seen.usage.input_tokens, Some(5));
     }
 
     /// `cmd` ends at once and leaves `ping` running with the pipes it inherited.
@@ -411,7 +699,7 @@ mod tests {
     #[test]
     fn a_call_ends_though_a_process_it_started_keeps_the_pipe_open() {
         let started = Instant::now();
-        let seen = Arc::new(Mutex::new(Usage::default()));
+        let seen = Arc::new(Mutex::new(Seen::default()));
         let cmd = leaving_a_process_behind();
         let result = drive(
             cmd,
@@ -448,7 +736,7 @@ mod tests {
         let mut cmd = Command::new("ping");
         cmd.args(["-n", "30", "127.0.0.1"]);
         let started = Instant::now();
-        let seen = Arc::new(Mutex::new(Usage::default()));
+        let seen = Arc::new(Mutex::new(Seen::default()));
         let result = drive(
             cmd,
             "prompt",

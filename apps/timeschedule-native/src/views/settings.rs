@@ -94,6 +94,10 @@ fn settings_records(app: &App) -> Element<'_, Message> {
         }),
         quiet("채팅 자동 수집을 켠 프로젝트의 대화로 만듭니다."),
         space().height(SECTION_GAP),
+        crate::model_ui::model_choice(app),
+        space().height(SECTION_GAP),
+        crate::model_ui::usage(app),
+        space().height(SECTION_GAP),
         subtitle("문서 저장소와 외부 연결"),
         text("개발 기록은 독립된 TimeScheduleData 문서 저장소에 먼저 보관합니다. 모바일·서버 동기화는 아직 제공하지 않습니다. 다이어리와 문서의 수동 편집은 자동 동기화하지 않습니다.").size(size::BODY),
     ]

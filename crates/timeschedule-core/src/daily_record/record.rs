@@ -769,12 +769,14 @@ pub(crate) fn file_error(dir: &Folder, name: &str, e: io::Error) -> String {
     }
 }
 
-/// The latest kept record: its bytes, and the two values the next run needs. Only
-/// those two are read (`revision` and `input.fingerprint`), so a record of an older
+/// The latest kept record: its bytes, and the values the next run needs. Only those are
+/// read (`revision`, `model`, `effort` and `input.fingerprint`), so a record of an older
 /// shape can still be followed.
 pub(crate) struct Latest {
     pub(crate) bytes: Vec<u8>,
     pub(crate) revision: u32,
+    model: String,
+    effort: String,
     fingerprint: String,
 }
 
@@ -784,12 +786,22 @@ impl Latest {
     pub(crate) fn made_from(&self, fingerprint: &str) -> bool {
         self.fingerprint == fingerprint
     }
+
+    /// Whether this record was made from this dialogue and this prompt, by whichever
+    /// model.
+    fn covers(&self, transcript: &DayTranscript) -> bool {
+        self.made_from(&fingerprint(transcript, &self.model, &self.effort))
+    }
 }
 
 pub(crate) fn read_latest(dir: &Folder, name: &str) -> Result<Option<Latest>, String> {
     #[derive(Deserialize)]
     struct Kept {
         revision: u32,
+        #[serde(default)]
+        model: String,
+        #[serde(default)]
+        effort: String,
         input: KeptInput,
     }
     #[derive(Deserialize)]
@@ -810,6 +822,8 @@ pub(crate) fn read_latest(dir: &Folder, name: &str) -> Result<Option<Latest>, St
     Ok(Some(Latest {
         bytes,
         revision: kept.revision,
+        model: kept.model,
+        effort: kept.effort,
         fingerprint: kept.input.fingerprint,
     }))
 }
@@ -899,22 +913,17 @@ pub fn check_size(chars: usize) -> Result<(), String> {
     Ok(())
 }
 
-/// Whether the latest kept record of the transcript's day was made from this input, so
-/// that `summarize` would not call the model. It only reads: no lock is taken and
-/// nothing is written, so it can run while another run makes the day. A record file or
-/// folder that is a link is refused as `summarize` refuses it.
-pub fn is_current(
-    vault: &Path,
-    transcript: &DayTranscript,
-    model: &str,
-    effort: &str,
-) -> Result<bool, String> {
+/// Whether the latest kept record of the transcript's day was made from this dialogue
+/// and this prompt, by whichever model: `summarize_missing` would leave the day as it
+/// is. It only reads: no lock is taken and nothing is written, so it can run while
+/// another run makes the day. A record file or folder that is a link is refused as
+/// `summarize` refuses it.
+pub fn is_made(vault: &Path, transcript: &DayTranscript) -> Result<bool, String> {
     let Some(dir) = Folder::found(vault, &day_folder(transcript)).map_err(folder_error)? else {
         return Ok(false);
     };
-    let fingerprint = fingerprint(transcript, model, effort);
     Ok(read_latest(&dir, &format!("{}.json", transcript.date))?
-        .is_some_and(|latest| latest.made_from(&fingerprint)))
+        .is_some_and(|kept| kept.covers(transcript)))
 }
 
 /// Makes and keeps the record of `transcript`, unless the latest kept one was made
@@ -932,6 +941,29 @@ pub fn summarize(
     transcript: &DayTranscript,
     model: &str,
     effort: &str,
+    infer: impl FnOnce(&str, &Value) -> Result<Reply, Failed>,
+) -> Result<Outcome, String> {
+    make(vault, transcript, model, effort, false, infer)
+}
+
+/// `summarize` for a day that is not to be made again because the model is another one
+/// now: it is `Unchanged` when `is_made` says so, looked at under the day's lock.
+pub fn summarize_missing(
+    vault: &Path,
+    transcript: &DayTranscript,
+    model: &str,
+    effort: &str,
+    infer: impl FnOnce(&str, &Value) -> Result<Reply, Failed>,
+) -> Result<Outcome, String> {
+    make(vault, transcript, model, effort, true, infer)
+}
+
+fn make(
+    vault: &Path,
+    transcript: &DayTranscript,
+    model: &str,
+    effort: &str,
+    only_missing: bool,
     infer: impl FnOnce(&str, &Value) -> Result<Reply, Failed>,
 ) -> Result<Outcome, String> {
     if transcript.blocks.is_empty() {
@@ -958,7 +990,12 @@ pub fn summarize(
     let previous = read_latest(&dir, &name)?;
     let mut revision = 1;
     if let Some(previous) = &previous {
-        if previous.made_from(&fingerprint) {
+        let stays = if only_missing {
+            previous.covers(transcript)
+        } else {
+            previous.made_from(&fingerprint)
+        };
+        if stays {
             return Ok(Outcome::Unchanged {
                 path,
                 revision: previous.revision,

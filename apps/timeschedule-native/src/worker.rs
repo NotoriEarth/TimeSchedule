@@ -1369,8 +1369,8 @@ mod tests {
         };
         let past = past();
         keep_sessions(&past, &past.a, A_SESSIONS);
-        // 11-10 was made already, from this very input.
-        let model = timeschedule_core::terra::MODEL;
+        // 11-10 was made already from this dialogue, by a model no longer chosen.
+        let model = "a-model-chosen-before";
         let made_before = day_transcript(&past.vault, &past.a.2, day("2026-11-10")).unwrap();
         let answer = serde_json::json!({"overview": {"text": "하루", "evidence": [1]},
             "development": [], "troubleshooting": [], "nextSteps": [], "decisions": []});
@@ -1403,7 +1403,7 @@ mod tests {
             },
             DailyRun {
                 make: |vault: &std::path::Path, t: &_| {
-                    crate::record_cli::would_summarize_day(vault, t, model)
+                    crate::record_cli::would_summarize_day(vault, t)
                 },
                 key: |_: &_| String::new(),
                 skip: &skip,

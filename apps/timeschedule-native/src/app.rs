@@ -191,37 +191,27 @@ impl DailyKind {
             Self::Auto | Self::Button => None,
         }
     }
-}
-
-/// What makes the record of a day in a daily job.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum Maker {
-    /// Asks the model and keeps the record.
-    Real,
-    /// Says what would happen; asks and writes nothing.
-    Dry,
-}
-
-impl Maker {
-    /// Only the check of the past days is dry: the other kinds make the records.
-    fn of(kind: &DailyKind) -> Self {
-        match kind {
-            DailyKind::PastCheck(_) => Self::Dry,
-            DailyKind::Auto | DailyKind::Button | DailyKind::Past(_) => Self::Real,
-        }
-    }
+    /// Does with one day what this job is for. `infer` asks `model`.
     fn make(
-        self,
+        &self,
         vault: &std::path::Path,
         transcript: &timeschedule_core::daily_record::DayTranscript,
+        model: &str,
+        infer: impl FnOnce(
+            &str,
+            &serde_json::Value,
+        )
+            -> Result<timeschedule_core::terra::Reply, timeschedule_core::terra::Failed>,
     ) -> Result<worker::Made, crate::record_cli::DailyError> {
-        let model = timeschedule_core::terra::MODEL;
-        match self {
-            Self::Real => {
-                crate::record_cli::summarize_day(vault, transcript, model).map(worker::Made::from)
-            }
-            Self::Dry => crate::record_cli::would_summarize_day(vault, transcript, model),
-        }
+        use crate::record_cli::{summarize_day, would_summarize_day};
+        let only_missing = match self {
+            Self::PastCheck(_) => return would_summarize_day(vault, transcript),
+            // Choosing another model alone makes no day again.
+            Self::Auto | Self::Past(_) => true,
+            // Only the button, pressed for one day, does.
+            Self::Button => false,
+        };
+        summarize_day(vault, transcript, model, only_missing, infer).map(worker::Made::from)
     }
 }
 
@@ -403,6 +393,7 @@ pub enum Message {
     SearchDue(u64, String),
     SearchDone(u64, Result<Vec<SearchHit>, String>),
     ProjectRecord(crate::project_record_ui::Action),
+    Model(crate::model_ui::Action),
     Native(NativeAction),
     NativeDone(NativeAction, Result<NativeReport, String>),
     DisplayObserverReady(Result<(), String>),
@@ -488,7 +479,7 @@ pub struct App {
     pub desktop_message: String,
     pub widget_attached: bool,
     pub tray: Option<NativeTray>,
-    _instance: Option<InstanceLock>,
+    pub(crate) _instance: Option<InstanceLock>,
     ticks: u32,
     records_due: bool,
     chat_scanning: bool,
@@ -509,6 +500,8 @@ pub struct App {
     pub past_days: BTreeMap<String, Past>,
     /// The project record being checked or made, or the last one's outcome.
     pub project_record: Option<crate::project_record_ui::Panel>,
+    /// The models to choose from and what the calls used (settings).
+    pub(crate) model_ui: crate::model_ui::Panel,
     /// Set to end the making of the past days after the day it is on.
     past_stop: Arc<std::sync::atomic::AtomicBool>,
     /// Inputs that failed; the automatic mode does not send them again until the
@@ -670,6 +663,7 @@ impl App {
             daily_kind: DailyKind::Auto,
             past_days: BTreeMap::new(),
             project_record: None,
+            model_ui: Default::default(),
             past_stop: Default::default(),
             daily_failed: Default::default(),
             daily_auto: Arc::new(std::sync::atomic::AtomicBool::new(daily_auto)),
@@ -897,6 +891,12 @@ impl App {
         };
         let auto = self.daily_auto.clone();
         let stop = self.past_stop.clone();
+        // One job makes all its days with one model.
+        let model = crate::model_ui::chosen(
+            &self.preferences,
+            timeschedule_core::model_usage::Purpose::Daily,
+        )
+        .to_owned();
         worker::job(
             store,
             move |s| {
@@ -907,9 +907,13 @@ impl App {
                     scope.which(),
                     worker::DailyRun {
                         make: |vault: &std::path::Path, transcript: &_| {
-                            Maker::of(&kind).make(vault, transcript)
+                            kind.make(vault, transcript, &model, |prompt, schema| {
+                                crate::record_cli::ask_for_day(&model, prompt, schema)
+                            })
                         },
-                        key: crate::record_cli::daily_input_key,
+                        key: |transcript: &_| {
+                            crate::record_cli::daily_input_key(transcript, &model)
+                        },
                         skip: &skip,
                         keep_going: || match &kind {
                             DailyKind::Auto => auto.load(std::sync::atomic::Ordering::Acquire),
@@ -1045,7 +1049,7 @@ impl App {
             iced::widget::operation::RelativeOffset::START,
         );
         if section != SettingsSection::Mcp {
-            return top;
+            return Task::batch([top, crate::model_ui::open(self)]);
         }
         let endpoint = self.mcp_endpoint();
         let board = self.mcp_setup.update(
@@ -1457,6 +1461,10 @@ impl App {
                         crate::project_record_ui::Action::Checked(..)
                             | crate::project_record_ui::Action::Made(..)
                     )
+                    | Message::Model(
+                        crate::model_ui::Action::ModelsRead(_)
+                            | crate::model_ui::Action::UsageRead(..)
+                    )
                     | Message::EntryLoaded(..)
                     | Message::FormLoaded(..)
                     | Message::Composition(..)
@@ -1829,6 +1837,7 @@ impl App {
                 if let Some(check) = self.start_past_check() {
                     tasks.push(check);
                 }
+                tasks.push(crate::model_ui::read_usage(self));
                 return Task::batch(tasks);
             }
             Message::RecordsDue => {
@@ -2003,7 +2012,10 @@ impl App {
                         }
                     };
                 }
-                let mut tasks = vec![self.widget_today_changed()];
+                let mut tasks = vec![
+                    self.widget_today_changed(),
+                    crate::model_ui::day_changed(self),
+                ];
                 if self
                     ._mcp
                     .as_ref()
@@ -2048,7 +2060,7 @@ impl App {
                         self.data_dir.clone(),
                         endpoint,
                     );
-                    return Task::batch([self.refresh(), board]);
+                    return Task::batch([self.refresh(), board, crate::model_ui::open(self)]);
                 }
                 if page == Page::Projects {
                     return Task::batch([self.refresh(), self.scan_chats()]);
@@ -2191,7 +2203,7 @@ impl App {
                     Err(e) => self.error = e,
                 }
             }
-            Message::Load => return self.refresh(),
+            Message::Load => return Task::batch([self.refresh(), crate::model_ui::open(self)]),
             Message::Loaded(generation, result) if generation == self.view_generation => {
                 self.loading = false;
                 match result {
@@ -2602,6 +2614,7 @@ impl App {
             Message::ProjectRecord(action) => {
                 return crate::project_record_ui::update(self, action)
             }
+            Message::Model(action) => return crate::model_ui::update(self, action),
             Message::Native(action) => return self.native(action),
             Message::NativeDone(action, result) => {
                 self.native_busy = false;
@@ -2724,7 +2737,7 @@ impl App {
 }
 
 /// Today in Korea, where the day transcript counts its days.
-fn kst_today() -> NaiveDate {
+pub(crate) fn kst_today() -> NaiveDate {
     chrono::Utc::now()
         .with_timezone(&timeschedule_core::daily_record::kst())
         .date_naive()
@@ -2890,6 +2903,7 @@ mod tests {
             daily_kind: DailyKind::Auto,
             past_days: BTreeMap::new(),
             project_record: None,
+            model_ui: Default::default(),
             past_stop: Default::default(),
             daily_failed: Default::default(),
             daily_auto: Default::default(),
@@ -4560,12 +4574,96 @@ mod tests {
         }
     }
     #[test]
-    fn only_the_check_of_the_past_days_is_dry() {
+    fn a_day_made_by_another_model_is_made_again_only_by_the_button() {
+        use timeschedule_core::daily_record::{Block, DayTranscript, Source, Speaker};
+        let dir = crate::record_inbox::tests::TestDir::new();
+        let mut day = DayTranscript {
+            project_id: "p".into(),
+            title: "작업".into(),
+            repo_key: "c:/work".into(),
+            folder: "work".into(),
+            date: NaiveDate::from_ymd_opt(2026, 11, 20).unwrap(),
+            sources: vec![Source {
+                tag: "S1".into(),
+                files: vec!["f".into()],
+                tool: "claude".into(),
+                client: "x".into(),
+                session: "s".into(),
+                agent_run: false,
+            }],
+            blocks: vec![Block {
+                number: 1,
+                speaker: Speaker::Human,
+                picked: None,
+                source: 0,
+                file: 0,
+                line: 1,
+                at: chrono::DateTime::parse_from_rfc3339("2026-11-20T01:00:00+09:00").unwrap(),
+                text: "하자".into(),
+                clipped: false,
+            }],
+            warnings: Vec::new(),
+            latest_archived: None,
+        };
         let id = || "p".to_string();
-        assert_eq!(Maker::of(&DailyKind::PastCheck(id())), Maker::Dry);
-        for kind in [DailyKind::Auto, DailyKind::Button, DailyKind::Past(id())] {
-            assert_eq!(Maker::of(&kind), Maker::Real, "{kind:?}");
+        let answer = r#"{"overview":{"text":"하루","evidence":[1]},"development":[],"troubleshooting":[],"nextSteps":[],"decisions":[]}"#;
+        // What a job of this kind does with the day, and whether it asks `model`.
+        let outcome = |kind: DailyKind, day: &DayTranscript, model: &str| {
+            let mut asked = false;
+            let made = kind
+                .make(&dir.0, day, model, |_, _| {
+                    asked = true;
+                    Ok(timeschedule_core::terra::Reply {
+                        text: answer.into(),
+                        usage: Default::default(),
+                        seconds: 1.0,
+                    })
+                })
+                .map_err(|e| e.message)
+                .unwrap();
+            (made, asked)
+        };
+        use worker::Made::{Due, Saved, Unchanged};
+        let check = || DailyKind::PastCheck(id());
+        assert_eq!(outcome(check(), &day, "one"), (Due, false));
+        assert_eq!(outcome(DailyKind::Auto, &day, "one"), (Saved, true));
+        // Another model is chosen.
+        for kind in [check(), DailyKind::Auto, DailyKind::Past(id())] {
+            assert_eq!(outcome(kind, &day, "two"), (Unchanged, false));
         }
+        assert_eq!(outcome(DailyKind::Button, &day, "two"), (Saved, true));
+        assert_eq!(outcome(DailyKind::Button, &day, "two"), (Unchanged, false));
+        // Dialogue that came later is missing from the record, whichever model made it.
+        for kind in [DailyKind::Auto, DailyKind::Past(id()), DailyKind::Button] {
+            day.blocks[0].text.push_str(" 더");
+            assert_eq!(outcome(check(), &day, "one"), (Due, false));
+            assert_eq!(outcome(kind, &day, "one"), (Saved, true));
+        }
+    }
+    #[test]
+    fn the_models_are_chosen_apart_and_the_default_is_kept_as_no_choice() {
+        use crate::model_ui::{chosen, Action};
+        use timeschedule_core::{model_usage::Purpose, project_record, terra};
+        let (_dir, mut app) = scanning_app();
+        let in_use = |app: &App| {
+            [Purpose::Daily, Purpose::Project]
+                .map(|purpose| chosen(&app.preferences, purpose).to_owned())
+        };
+        assert_eq!(in_use(&app), [terra::MODEL, project_record::MODEL]);
+        let choose = |app: &mut App, purpose, id: &str| {
+            let _ = app.update(Message::Model(Action::Choose(purpose, id.into())));
+        };
+        // The model in use picked again saves nothing.
+        choose(&mut app, Purpose::Daily, terra::MODEL);
+        assert!(!app.prefs_saving);
+        choose(&mut app, Purpose::Daily, "gpt-6-luna");
+        assert!(app.prefs_saving);
+        assert_eq!(in_use(&app), ["gpt-6-luna", project_record::MODEL]);
+        choose(&mut app, Purpose::Project, "gpt-6.3-astra");
+        assert_eq!(in_use(&app), ["gpt-6-luna", "gpt-6.3-astra"]);
+        choose(&mut app, Purpose::Daily, terra::MODEL);
+        assert_eq!(app.preferences.daily_model, None);
+        assert_eq!(in_use(&app), [terra::MODEL, "gpt-6.3-astra"]);
     }
     #[test]
     fn the_automatic_and_the_button_jobs_keep_their_notices_after_the_past_days_arrived() {

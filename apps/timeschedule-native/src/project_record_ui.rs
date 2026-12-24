@@ -20,6 +20,7 @@ use std::path::Path;
 use timeschedule_core::{
     daily_record::record::estimated_tokens,
     diary::Project,
+    model_usage::Purpose,
     project_record::{self, Outcome},
     storage::Storage,
 };
@@ -123,21 +124,13 @@ fn day(date: &str) -> String {
     }
 }
 
-fn tokens(n: usize) -> String {
-    if n < 10_000 {
-        format!("{n}")
-    } else {
-        format!("{:.1}만", n as f64 / 10_000.0)
-    }
-}
-
 /// The lines a check shows, top to bottom.
 pub(crate) fn check_lines(c: &Check) -> Vec<String> {
     let mut lines = vec![format!(
         "하루 기록 {}일 · 그 밖의 기록 {}건 · 추정 입력 약 {} 토큰 · {}",
         c.days,
         c.records,
-        tokens(c.tokens),
+        crate::model_ui::tokens(c.tokens as u64),
         c.model
     )];
     if !c.missing.is_empty() {
@@ -256,9 +249,10 @@ pub fn update(app: &mut App, a: Action) -> Task<Message> {
             });
             let data_dir = app.data_dir.clone();
             let project = id.clone();
+            let model = crate::model_ui::chosen(&app.preferences, Purpose::Project).to_owned();
             worker::job(
                 store,
-                move |s| check(s, &data_dir, &project),
+                move |s| check(s, &data_dir, &project, &model),
                 move |r| message(Action::Checked(id.clone(), r)),
             )
         }
@@ -278,11 +272,12 @@ pub fn update(app: &mut App, a: Action) -> Task<Message> {
             Task::none()
         }
         Action::Make(id) => {
-            let folder = match app.project_record.as_ref() {
+            // The model is the one the question named, whatever was chosen since.
+            let (folder, model) = match app.project_record.as_ref() {
                 Some(Panel {
                     project,
                     state: State::Ask(c),
-                }) if *project == id => c.folder.clone(),
+                }) if *project == id => (c.folder.clone(), c.model.clone()),
                 _ => return Task::none(),
             };
             // Only the one app instance writes, and nothing new starts while it quits.
@@ -297,7 +292,7 @@ pub fn update(app: &mut App, a: Action) -> Task<Message> {
             let project = id.clone();
             worker::job(
                 store,
-                move |s| make(s, &data_dir, &project, &folder),
+                move |s| make(s, &data_dir, &project, &folder, &model),
                 move |r| message(Action::Made(id.clone(), r)),
             )
         }
@@ -312,8 +307,8 @@ pub fn update(app: &mut App, a: Action) -> Task<Message> {
                     Err(e) => State::Failed(format!("프로젝트 기록을 만들지 못했습니다: {e}")),
                 };
             }
-            // The diary may show the new entry.
-            app.refresh()
+            // The diary may show the new entry, and the call was logged.
+            Task::batch([app.refresh(), crate::model_ui::read_usage(app)])
         }
         Action::Cancel(id) => {
             if app
@@ -328,11 +323,10 @@ pub fn update(app: &mut App, a: Action) -> Task<Message> {
     }
 }
 
-/// What a run for `project` would send. Nothing is written.
-fn check(store: &Storage, data_dir: &Path, project: &str) -> Result<Check, String> {
+/// What a run for `project` with `model` would send. Nothing is written.
+fn check(store: &Storage, data_dir: &Path, project: &str, model: &str) -> Result<Check, String> {
     let vault = crate::record_original::originals_vault(data_dir)?;
     let dossier = project_record::gather(store, &vault, project)?;
-    let model = project_record::MODEL;
     let tokens = estimated_tokens(dossier.chars());
     let refused = if dossier.citable() == 0 {
         Some("근거로 들 하루 기록 항목도 다른 기록도 없어 만들 수 없습니다.".to_owned())
@@ -353,16 +347,28 @@ fn check(store: &Storage, data_dir: &Path, project: &str) -> Result<Check, Strin
     })
 }
 
-/// Makes the record of `project` from what its folder, the key `folder` the check read,
-/// holds now, and shows it in the diary. The bundle is read again: the check may be
-/// minutes old.
-fn make(store: &Storage, data_dir: &Path, project: &str, folder: &str) -> Result<String, String> {
+/// Has `model` make the record of `project` from what its folder, the key `folder` the
+/// check read, holds now, and shows it in the diary. The bundle is read again: the check
+/// may be minutes old.
+fn make(
+    store: &Storage,
+    data_dir: &Path,
+    project: &str,
+    folder: &str,
+    model: &str,
+) -> Result<String, String> {
     let vault = crate::record_original::originals_vault(data_dir)?;
-    make_in(store, &vault, project, folder)
+    make_in(store, &vault, project, folder, model)
 }
 
 /// `make` with the document store at `vault`.
-fn make_in(store: &Storage, vault: &Path, project: &str, folder: &str) -> Result<String, String> {
+fn make_in(
+    store: &Storage,
+    vault: &Path,
+    project: &str,
+    folder: &str,
+    model: &str,
+) -> Result<String, String> {
     let dossier = project_record::gather(store, vault, project)?;
     if dossier.repo_key != folder {
         return Err(
@@ -370,13 +376,8 @@ fn make_in(store: &Storage, vault: &Path, project: &str, folder: &str) -> Result
                 .into(),
         );
     }
-    let said = match crate::record_project::summarize_project(
-        store,
-        vault,
-        &dossier,
-        project_record::MODEL,
-    )
-    .map_err(|e| e.message)?
+    let said = match crate::record_project::summarize_project(store, vault, &dossier, model)
+        .map_err(|e| e.message)?
     {
         Outcome::Saved { record, .. } => {
             format!("프로젝트 기록을 만들었습니다(판 {}).", record.revision)
@@ -459,7 +460,7 @@ mod tests {
             })
             .unwrap()
             .id;
-        let error = make_in(&store, &dir.0, &id, "c:/somewhere/else").unwrap_err();
+        let error = make_in(&store, &dir.0, &id, "c:/somewhere/else", "m").unwrap_err();
         assert!(error.contains("입력을 확인한 때와 달라"), "{error}");
         assert!(!dir.0.join("project").exists(), "nothing is written");
     }

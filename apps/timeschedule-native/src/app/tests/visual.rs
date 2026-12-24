@@ -4588,6 +4588,106 @@ fn render_project_meta_previews() {
 }
 
 #[test]
+#[ignore = "manual previews of the model choice and usage in the settings"]
+fn render_model_settings_previews() {
+    use timeschedule_core::{
+        model_usage::{Purpose, Report, Used},
+        terra::Model,
+    };
+    let output = PathBuf::from(std::env::var_os("TIMESCHEDULE_PREVIEW_DIR").unwrap());
+    std::fs::create_dir_all(&output).unwrap();
+    let mut app = fixture();
+    app.page = Page::Settings;
+    app.settings_section = crate::app::SettingsSection::Records;
+    let frame = |app: &mut App, name: &str, size: Size| {
+        app.manager_size = size;
+        let app = &*app;
+        let mut element = crate::views::view(app, app.manager);
+        let mut renderer = iced::Renderer::new(
+            iced::Font::with_name("Malgun Gothic"),
+            crate::theme::size::DEFAULT.into(),
+        );
+        let mut tree = Tree::new(element.as_widget());
+        let node = element.as_widget_mut().layout(
+            &mut tree,
+            &renderer,
+            &layout::Limits::new(Size::ZERO, size),
+        );
+        render_scaled_frame(
+            app,
+            &mut element,
+            &mut tree,
+            &node,
+            &mut renderer,
+            size,
+            &output.join(format!("{name}.png")),
+            1.,
+        );
+    };
+    let usual = Size::new(1160., 820.);
+    frame(&mut app, "model-1-reading", usual);
+    let used =
+        |purpose, model: &str, [calls, failed, uncounted, input, cached, output]: [u64; 6]| Used {
+            purpose,
+            model: model.into(),
+            calls,
+            failed,
+            uncounted,
+            input,
+            cached,
+            output,
+        };
+    let model = |id: &str, name: &str| Model {
+        id: id.into(),
+        name: name.into(),
+    };
+    app.model_ui.models = Some(Ok(vec![
+        model("gpt-6.3-astra", "GPT-6.3-Astra"),
+        model("gpt-6.2-astra", "GPT-6.2-Astra"),
+        model("gpt-6.1-terra", "GPT-6.1 Terra"),
+        model("gpt-6-luna", "GPT-6-Luna"),
+    ]));
+    let all = vec![
+        used(
+            Purpose::Daily,
+            "gpt-6.1-terra",
+            [11, 0, 0, 605_305, 34_176, 31_420],
+        ),
+        used(
+            Purpose::Project,
+            "gpt-6.2-astra",
+            [2, 0, 0, 195_918, 0, 17_543],
+        ),
+    ];
+    app.model_ui.usage = Some(Ok(Report {
+        since: NaiveDate::from_ymd_opt(2026, 11, 24),
+        month: vec![],
+        all: all.clone(),
+        unread: 0,
+    }));
+    frame(&mut app, "model-2-usual", usual);
+    app.preferences.daily_model = Some("gpt-5-gone".into());
+    app.model_ui.usage = Some(Ok(Report {
+        since: NaiveDate::from_ymd_opt(2026, 11, 24),
+        month: vec![used(
+            Purpose::Daily,
+            "gpt-5-gone",
+            [3, 2, 2, 52_000, 0, 3_100],
+        )],
+        all,
+        unread: 1,
+    }));
+    frame(&mut app, "model-3-failures", usual);
+    frame(&mut app, "model-4-narrow", Size::new(800., 820.));
+    app.preferences.theme = AppTheme::Porcelain;
+    app.model_ui.models = Some(Err(
+        "Codex CLI를 찾을 수 없습니다. Codex를 설치하고 로그인해 주세요.".into(),
+    ));
+    app.model_ui.usage = Some(Ok(Report::default()));
+    frame(&mut app, "model-5-no-codex", usual);
+}
+
+#[test]
 #[ignore = "manual previews of the project record panel on the portfolio tab"]
 fn render_project_record_previews() {
     use crate::project_record_ui::{Check, Panel, State};
@@ -4881,6 +4981,159 @@ fn settings_shows_the_section_its_button_picks() {
     run_message(&mut app, Message::Navigate(Page::Month));
     run_message(&mut app, Message::Navigate(Page::Settings));
     assert_eq!(app.settings_section, SettingsSection::Mcp);
+}
+
+/// Gives the app at `dir` a document store of its own there.
+fn own_store(dir: &std::path::Path) -> PathBuf {
+    let (state, vault) = (dir.join("state"), dir.join("vault"));
+    std::fs::create_dir_all(&state).unwrap();
+    std::fs::create_dir_all(&vault).unwrap();
+    std::fs::write(
+        vault.join("vault.json"),
+        r#"{"schemaVersion":1,"vaultId":"x"}"#,
+    )
+    .unwrap();
+    std::fs::write(
+        state.join("vault-settings.json"),
+        serde_json::json!({"schemaVersion": 1, "root": vault}).to_string(),
+    )
+    .unwrap();
+    let script = dir.join("project-records.mjs");
+    std::fs::write(&script, "").unwrap();
+    crate::record_sync::register(dir, &std::env::current_exe().unwrap(), &script, &state).unwrap();
+    vault
+}
+
+#[test]
+fn a_chosen_model_is_saved_and_the_project_check_names_it() {
+    use crate::{model_ui, project_record_ui::State};
+    use timeschedule_core::model_usage::Purpose;
+    let (dir, mut app) = scanning_app();
+    own_store(&dir.0);
+    let repo = dir.0.join("repo");
+    std::fs::create_dir_all(&repo).unwrap();
+    let store = app.store.clone().unwrap();
+    let project = store
+        .save_project(timeschedule_core::diary::ProjectInput {
+            id: None,
+            title: "작업".into(),
+            description: String::new(),
+            repo_path: repo.to_string_lossy().into_owned(),
+        })
+        .unwrap()
+        .id;
+    run_message(
+        &mut app,
+        Message::Model(model_ui::Action::Choose(
+            Purpose::Project,
+            "gpt-6-luna".into(),
+        )),
+    );
+    let saved = timeschedule_desktop::preferences::load(&dir.0).unwrap();
+    assert_eq!(saved.project_model.as_deref(), Some("gpt-6-luna"));
+    assert_eq!(saved.daily_model, None);
+    run_message(
+        &mut app,
+        Message::ProjectRecord(crate::project_record_ui::Action::Check(project)),
+    );
+    // The question stands with the model it named, whatever is chosen before the answer.
+    run_message(
+        &mut app,
+        Message::Model(model_ui::Action::Choose(
+            Purpose::Project,
+            "gpt-6-sol".into(),
+        )),
+    );
+    match &app.project_record.as_ref().unwrap().state {
+        State::Ask(check) => assert_eq!(check.model, "gpt-6-luna"),
+        other => panic!("not asked: {other:?}"),
+    }
+}
+
+#[test]
+fn the_records_section_shows_the_models_and_what_the_calls_used() {
+    use crate::app::SettingsSection;
+    let (dir, mut app) = scanning_app();
+    let vault = own_store(&dir.0);
+    let day = vault.join("daily").join("work-1");
+    std::fs::create_dir_all(&day).unwrap();
+    let line = |outcome: &str, input: Option<u64>| {
+        serde_json::json!({"at": "2026-11-24T01:00:00Z", "model": "gpt-6.1-terra",
+            "outcome": outcome, "inputTokens": input, "cachedInputTokens": 0,
+            "outputTokens": input})
+    };
+    std::fs::write(
+        day.join("usage.jsonl"),
+        format!(
+            "{}\n{}\nnot a line\n",
+            line("saved", Some(605_305)),
+            line("call_failed", None)
+        ),
+    )
+    .unwrap();
+    // The list of models comes from Codex: here it counts as being read already.
+    app.model_ui.reading_models = true;
+    let shown = |app: &App| calendar_texts(crate::shell::view(app), Size::new(1160., 2400.));
+    run_message(&mut app, Message::SettingsSection(SettingsSection::Records));
+    let texts = shown(&app);
+    for wanted in [
+        "사용할 모델",
+        "gpt-6.2-astra · 기본",
+        "Codex의 모델 목록을 읽는 중…",
+        "모델 사용량",
+        "모델을 부른 기록이 없습니다.",
+        "전체 (2026-11-24부터)",
+        "하루 정리 · gpt-6.1-terra",
+        "2번",
+        "입력 60.5만(캐시 0) · 출력 60.5만 · 실패 1번 · 토큰을 모르는 호출 1번",
+        "읽지 못한 사용량 줄·파일·폴더 1개는 합계에 없습니다.",
+    ] {
+        assert!(texts.iter().any(|t| t == wanted), "{wanted}: {texts:?}");
+    }
+    // Without the list the section still works, and says why it is short.
+    let _ = app.update(Message::Model(crate::model_ui::Action::ModelsRead(Err(
+        "Codex CLI를 찾을 수 없습니다.".into(),
+    ))));
+    let texts = shown(&app);
+    assert!(
+        texts.iter().any(|t| t
+            == "Codex의 모델 목록을 가져오지 못해 기본 모델과 고른 모델만 보입니다. Codex CLI를 찾을 수 없습니다."),
+        "{texts:?}"
+    );
+    // The reading of a moment ago does not cover a later one.
+    let before = app.model_ui.usage.clone();
+    let _ = app.update(Message::Model(crate::model_ui::Action::UsageRead(
+        0,
+        Err("늦게 끝난 읽기".into()),
+    )));
+    assert_eq!(app.model_ui.usage, before);
+    // On a new day the usage is read again: ‘이번 달’ may be another month.
+    std::fs::write(day.join("usage.jsonl"), line("saved", Some(7)).to_string()).unwrap();
+    run_message(&mut app, Message::Tick);
+    assert_eq!(app.model_ui.usage, before, "the same day");
+    app.model_ui.usage_day = app.model_ui.usage_day.unwrap().pred_opt();
+    run_message(&mut app, Message::Tick);
+    let texts = shown(&app);
+    assert!(
+        texts.iter().any(|t| t == "입력 7(캐시 0) · 출력 7"),
+        "{texts:?}"
+    );
+}
+
+#[test]
+fn an_app_without_the_data_folder_does_not_say_it_is_reading_the_usage() {
+    let mut app = fixture();
+    app.page = Page::Settings;
+    app.settings_section = crate::app::SettingsSection::Records;
+    assert!(app._instance.is_none());
+    let texts = calendar_texts(crate::shell::view(&app), Size::new(1160., 2400.));
+    assert!(
+        texts
+            .iter()
+            .any(|t| t == "데이터 폴더를 열지 못해 사용량을 읽지 않았습니다."),
+        "{texts:?}"
+    );
+    assert!(!texts.iter().any(|t| t.contains("읽는 중")), "{texts:?}");
 }
 
 #[test]

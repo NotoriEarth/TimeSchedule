@@ -1,9 +1,10 @@
 use crate::record_inbox;
+use serde_json::Value;
 use std::{
     collections::HashMap,
     path::{Path, PathBuf},
 };
-use timeschedule_core::storage::Storage;
+use timeschedule_core::{storage::Storage, terra};
 use timeschedule_desktop::paths::{self, InstanceLock};
 
 const USAGE: &str = "record enqueue --input FILE | drain | status --work-id UUID --revision N | configure-local-chats --project UUID --enabled true/false | scan-local-chats | daily --project UUID|FOLDER [--dry-run] [--date YYYY-MM-DD] [--model NAME] [--transcript FILE] | project --project UUID|FOLDER [--dry-run] [--model NAME] (prints only) | projects | list [--project UUID|FOLDER] [--from DATE] [--to DATE] [--origin LIST] | search --query WORDS [list's filters] | show --id UUID [--evidence] | transcript --project UUID|FOLDER (--date DATE [--query WORDS | --file FILE --line N [--context K]] | --from DATE --to DATE --query WORDS) | original --project UUID|FOLDER --file FILE --line N [--lines K]; reading commands take [--offset N] [--max-chars N] and print only; every command takes [--data-dir DIR], and all but the reading ones [--result FILE]";
@@ -377,12 +378,9 @@ fn write_whole(path: &Path, bytes: &[u8]) -> Result<(), String> {
 /// only below the store's `daily` folder, so it runs while the app is open and makes
 /// no data folder. `store` is `document_store` of the run.
 fn daily(options: &HashMap<&str, &str>, store: Store) -> Result<serde_json::Value, String> {
-    use timeschedule_core::{
-        daily_record::{
-            day_transcript, kst,
-            record::{estimated_tokens, Outcome},
-        },
-        terra,
+    use timeschedule_core::daily_record::{
+        day_transcript, kst,
+        record::{estimated_tokens, Outcome},
     };
     let date = match options.get("--date") {
         Some(text) => date_arg(text).map_err(|e| format!("--date는 {e}"))?,
@@ -417,7 +415,10 @@ fn daily(options: &HashMap<&str, &str>, store: Store) -> Result<serde_json::Valu
         return Ok(out);
     }
     let model = options.get("--model").copied().unwrap_or(terra::MODEL);
-    let outcome = summarize_day(&vault, &transcript, model).map_err(|e| e.message)?;
+    let outcome = summarize_day(&vault, &transcript, model, false, |prompt, schema| {
+        ask_for_day(model, prompt, schema)
+    })
+    .map_err(|e| e.message)?;
     let warned = !transcript.warnings.is_empty();
     match outcome {
         Outcome::Saved { path, record } => {
@@ -464,15 +465,12 @@ pub(crate) fn date_arg(text: &str) -> Result<chrono::NaiveDate, String> {
 const DAILY_EFFORT: &str = "medium";
 
 /// What says that the daily record of `transcript` would be asked the same question
-/// again: the fingerprint `summarize` compares, for the model the app uses.
+/// again: the fingerprint `summarize` compares.
 pub(crate) fn daily_input_key(
     transcript: &timeschedule_core::daily_record::DayTranscript,
+    model: &str,
 ) -> String {
-    timeschedule_core::daily_record::record::fingerprint(
-        transcript,
-        timeschedule_core::terra::MODEL,
-        DAILY_EFFORT,
-    )
+    timeschedule_core::daily_record::record::fingerprint(transcript, model, DAILY_EFFORT)
 }
 
 /// Why a daily record was not made, and whether the model had been asked by then: a
@@ -484,56 +482,66 @@ pub(crate) struct DailyError {
     pub asked: bool,
 }
 
-/// Has `model` make the daily record of `transcript` through the logged-in Codex CLI,
-/// checked and kept below `vault`. The command line and the app's 하루 정리 both make
-/// records here.
+/// Has `model`, asked with `infer`, make the daily record of `transcript`, checked and
+/// kept below `vault`. With `only_missing` a record of the same dialogue stays,
+/// whichever model made it. The command line and the app's 하루 정리 both make records
+/// here.
 pub(crate) fn summarize_day(
     vault: &Path,
     transcript: &timeschedule_core::daily_record::DayTranscript,
     model: &str,
+    only_missing: bool,
+    infer: impl FnOnce(&str, &Value) -> Result<terra::Reply, terra::Failed>,
 ) -> Result<timeschedule_core::daily_record::record::Outcome, DailyError> {
-    use timeschedule_core::terra;
+    use timeschedule_core::daily_record::record::{summarize, summarize_missing};
     let asked = std::cell::Cell::new(false);
-    timeschedule_core::daily_record::record::summarize(
-        vault,
-        transcript,
-        model,
-        DAILY_EFFORT,
-        |prompt, schema| {
-            let reply = terra::run(
-                prompt,
-                &terra::Call {
-                    model,
-                    effort: DAILY_EFFORT,
-                    schema,
-                    timeout: std::time::Duration::from_secs(600),
-                    answer_limit: 1 << 20,
-                },
-            );
-            asked.set(reply.as_ref().map_or_else(|failed| failed.sent, |_| true));
-            reply
-        },
-    )
+    let ask = |prompt: &str, schema: &Value| {
+        let reply = infer(prompt, schema);
+        asked.set(reply.as_ref().map_or_else(|failed| failed.sent, |_| true));
+        reply
+    };
+    if only_missing {
+        summarize_missing(vault, transcript, model, DAILY_EFFORT, ask)
+    } else {
+        summarize(vault, transcript, model, DAILY_EFFORT, ask)
+    }
     .map_err(|message| DailyError {
         message,
         asked: asked.get(),
     })
 }
 
-/// What `summarize_day` would do with the transcript, without doing it: no model is
-/// asked and nothing is written. `Unchanged` when the latest record was made from this
-/// input, an error when the day is too large to send, `Due` when the model would be asked.
+/// Sends the prompt of a day to `model` through the logged-in Codex CLI.
+pub(crate) fn ask_for_day(
+    model: &str,
+    prompt: &str,
+    schema: &Value,
+) -> Result<terra::Reply, terra::Failed> {
+    terra::run(
+        prompt,
+        &terra::Call {
+            model,
+            effort: DAILY_EFFORT,
+            schema,
+            timeout: std::time::Duration::from_secs(600),
+            answer_limit: 1 << 20,
+        },
+    )
+}
+
+/// Whether the day still needs a record: no model is asked and nothing is written.
+/// `Unchanged` when the latest record was made from this dialogue, by whichever model, an
+/// error when the day is too large to send, `Due` when the model is to be asked.
 pub(crate) fn would_summarize_day(
     vault: &Path,
     transcript: &timeschedule_core::daily_record::DayTranscript,
-    model: &str,
 ) -> Result<crate::worker::Made, DailyError> {
-    use timeschedule_core::daily_record::record::{check_size, is_current};
+    use timeschedule_core::daily_record::record::{check_size, is_made};
     let unasked = |message| DailyError {
         message,
         asked: false,
     };
-    if is_current(vault, transcript, model, DAILY_EFFORT).map_err(unasked)? {
+    if is_made(vault, transcript).map_err(unasked)? {
         return Ok(crate::worker::Made::Unchanged);
     }
     check_size(transcript.summary().chars).map_err(unasked)?;
@@ -640,7 +648,7 @@ pub(crate) mod tests {
             latest_archived: None,
         };
         let dir = TestDir::new();
-        let error = would_summarize_day(&dir.0, &transcript, "m").unwrap_err();
+        let error = would_summarize_day(&dir.0, &transcript).unwrap_err();
         assert!(error.message.contains("너무 큽니다"), "{}", error.message);
         assert!(!error.asked);
         assert!(!dir.0.join("daily").exists(), "nothing was written");

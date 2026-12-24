@@ -34,6 +34,11 @@ pub struct Preferences {
     pub theme: AppTheme,
     pub widget: crate::widget_preferences::WidgetPreferences,
     pub daily_record: DailyRecordMode,
+    /// The model the app makes daily records with (설정 › 사용할 모델); none is the
+    /// app's own choice, `terra::MODEL`.
+    pub daily_model: Option<String>,
+    /// The same for project records, `project_record::MODEL`.
+    pub project_model: Option<String>,
 }
 impl Default for Preferences {
     fn default() -> Self {
@@ -46,6 +51,8 @@ impl Default for Preferences {
             theme: AppTheme::Midnight,
             widget: Default::default(),
             daily_record: DailyRecordMode::Button,
+            daily_model: None,
+            project_model: None,
         }
     }
 }
@@ -239,10 +246,15 @@ fn replace(path: &Path, bytes: &[u8]) -> Result<(), String> {
 fn validate(value: &Preferences) -> Result<(), String> {
     value.widget.validate()?;
     if !(40..=100).contains(&value.widget_opacity) {
-        Err("위젯 불투명도는 40~100%여야 합니다.".into())
-    } else {
-        Ok(())
+        return Err("위젯 불투명도는 40~100%여야 합니다.".into());
     }
+    let mut models = [&value.daily_model, &value.project_model]
+        .into_iter()
+        .flatten();
+    if !models.all(|model| timeschedule_core::terra::is_model_id(model)) {
+        return Err("사용할 모델의 이름이 올바르지 않습니다.".into());
+    }
+    Ok(())
 }
 pub fn save(directory: &Path, value: &Preferences) -> Result<(), String> {
     validate(value)?;
@@ -307,6 +319,40 @@ mod tests {
                 expected
             );
         }
+    }
+    #[test]
+    fn chosen_models_are_kept_and_a_name_that_is_none_goes_back_alone() {
+        let old: Preferences = serde_json::from_str(r#"{"widgetX":-400}"#).unwrap();
+        assert_eq!((old.daily_model, old.project_model), (None, None));
+        let dir = scratch();
+        let chosen = Preferences {
+            daily_model: Some("gpt-6-luna".into()),
+            project_model: Some("gpt-6.3-astra".into()),
+            ..Preferences::default()
+        };
+        save(&dir, &chosen).unwrap();
+        assert_eq!(load(&dir).unwrap(), chosen);
+        // A model name goes to a command line, so one that could be an option is no name.
+        let loaded = stored(
+            &dir,
+            r#"{"widgetX":12,"dailyModel":"--help","projectModel":"gpt-6.3-astra"}"#,
+        );
+        assert_eq!(loaded.reset, ["dailyModel"]);
+        assert_eq!(loaded.preferences.widget_x, Some(12));
+        assert_eq!(loaded.preferences.daily_model, None);
+        assert_eq!(
+            loaded.preferences.project_model.as_deref(),
+            Some("gpt-6.3-astra")
+        );
+        assert!(save(
+            &dir,
+            &Preferences {
+                daily_model: Some(String::new()),
+                ..Preferences::default()
+            }
+        )
+        .is_err());
+        fs::remove_dir_all(dir).unwrap();
     }
     #[test]
     fn light_theme_round_trips_and_unknown_theme_falls_back() {
