@@ -24,7 +24,10 @@ fn calendar_record_fixture() -> App {
 }
 
 fn calendar_texts(mut element: Element<'_, Message>, size: Size) -> Vec<String> {
-    let renderer = iced::Renderer::new(iced::Font::with_name("Malgun Gothic"), 14.into());
+    let renderer = iced::Renderer::new(
+        iced::Font::with_name("Malgun Gothic"),
+        crate::theme::size::DEFAULT.into(),
+    );
     let mut tree = Tree::new(element.as_widget());
     let node = element.as_widget_mut().layout(
         &mut tree,
@@ -106,7 +109,10 @@ fn calendar_text_bounds(mut element: Element<'_, Message>, size: Size) -> Vec<(S
             self.0.push((value.to_owned(), bounds));
         }
     }
-    let renderer = iced::Renderer::new(iced::Font::with_name("Malgun Gothic"), 14.into());
+    let renderer = iced::Renderer::new(
+        iced::Font::with_name("Malgun Gothic"),
+        crate::theme::size::DEFAULT.into(),
+    );
     let mut tree = Tree::new(element.as_widget());
     let node = element.as_widget_mut().layout(
         &mut tree,
@@ -423,7 +429,10 @@ fn settings_switch_stops_and_restarts_authenticated_mcp() {
 }
 
 fn click_text(mut element: Element<'_, Message>, size: Size, target: Rectangle) -> Vec<Message> {
-    let renderer = iced::Renderer::new(iced::Font::with_name("Malgun Gothic"), 14.into());
+    let renderer = iced::Renderer::new(
+        iced::Font::with_name("Malgun Gothic"),
+        crate::theme::size::DEFAULT.into(),
+    );
     let mut tree = Tree::new(element.as_widget());
     let node = element.as_widget_mut().layout(
         &mut tree,
@@ -530,7 +539,10 @@ fn date_digits_keep_focus_when_the_picker_closes_in_both_editor_windows() {
         } else {
             app.manager_size
         };
-        let mut renderer = iced::Renderer::new(iced::Font::with_name("Malgun Gothic"), 14.into());
+        let mut renderer = iced::Renderer::new(
+            iced::Font::with_name("Malgun Gothic"),
+            crate::theme::size::DEFAULT.into(),
+        );
         let mut cache = Default::default();
         for (event, expected) in [
             (
@@ -783,7 +795,10 @@ fn render_calendar_overflow_previews() {
         } else {
             crate::views::view(&app, app.manager)
         };
-        let mut renderer = iced::Renderer::new(iced::Font::with_name("Malgun Gothic"), 14.into());
+        let mut renderer = iced::Renderer::new(
+            iced::Font::with_name("Malgun Gothic"),
+            crate::theme::size::DEFAULT.into(),
+        );
         let mut tree = Tree::new(element.as_widget());
         let node = element.as_widget_mut().layout(
             &mut tree,
@@ -1022,7 +1037,10 @@ fn click_category_control_at(app: &mut App, label: &str, occurrence: usize) {
     let size = Size::new(800., 620.);
     app.manager_size = size;
     let messages = {
-        let renderer = iced::Renderer::new(iced::Font::with_name("Malgun Gothic"), 14.into());
+        let renderer = iced::Renderer::new(
+            iced::Font::with_name("Malgun Gothic"),
+            crate::theme::size::DEFAULT.into(),
+        );
         let mut element = app.view(app.manager);
         let mut tree = Tree::new(element.as_widget());
         let node = element.as_widget_mut().layout(
@@ -1502,8 +1520,10 @@ fn render_category_delete_rename_previews() {
                 app.preferences.theme = mode;
                 app.manager_size = size;
                 let mut element = app.view(app.manager);
-                let mut renderer =
-                    iced::Renderer::new(iced::Font::with_name("Malgun Gothic"), 14.into());
+                let mut renderer = iced::Renderer::new(
+                    iced::Font::with_name("Malgun Gothic"),
+                    crate::theme::size::DEFAULT.into(),
+                );
                 let mut tree = Tree::new(element.as_widget());
                 let node = element.as_widget_mut().layout(
                     &mut tree,
@@ -1557,7 +1577,10 @@ fn category_drag_handle_follows_pointer_before_any_save() {
     run_message(&mut app, msg(Action::Open));
     let before = app.store.as_ref().unwrap().list_categories().unwrap();
     let size = Size::new(520., 650.);
-    let renderer = iced::Renderer::new(iced::Font::with_name("Malgun Gothic"), 14.into());
+    let renderer = iced::Renderer::new(
+        iced::Font::with_name("Malgun Gothic"),
+        crate::theme::size::DEFAULT.into(),
+    );
     let mut tree = Tree::empty();
     let initial = calendar_text_bounds(crate::category_ui::view(&app), size);
     let handle = initial
@@ -1708,7 +1731,10 @@ fn render_category_drag_motion_previews() {
         app.snapshot = worker::snapshot(app.store.as_ref().unwrap(), &app.scope()).unwrap();
         run_message(&mut app, msg(Action::Open));
         let mut tree = Tree::empty();
-        let mut renderer = iced::Renderer::new(iced::Font::with_name("Malgun Gothic"), 14.into());
+        let mut renderer = iced::Renderer::new(
+            iced::Font::with_name("Malgun Gothic"),
+            crate::theme::size::DEFAULT.into(),
+        );
         let mut point = Point::ORIGIN;
         let mut target = Point::ORIGIN;
         let mut time = std::time::Instant::now() + std::time::Duration::from_secs(1);
@@ -1948,8 +1974,10 @@ fn render_calendar_category_previews() {
             } else {
                 crate::views::view(&app, app.manager)
             };
-            let mut renderer =
-                iced::Renderer::new(iced::Font::with_name("Malgun Gothic"), 14.into());
+            let mut renderer = iced::Renderer::new(
+                iced::Font::with_name("Malgun Gothic"),
+                crate::theme::size::DEFAULT.into(),
+            );
             let mut tree = Tree::new(element.as_widget());
             let node = element.as_widget_mut().layout(
                 &mut tree,
@@ -2170,8 +2198,10 @@ fn connection_board_keeps_its_height_and_names_each_state() {
         for width in [800., 1160.] {
             let mut app = fixture();
             app.preferences.theme = mode;
-            let mut renderer =
-                iced::Renderer::new(iced::Font::with_name("Malgun Gothic"), 14.into());
+            let mut renderer = iced::Renderer::new(
+                iced::Font::with_name("Malgun Gothic"),
+                crate::theme::size::DEFAULT.into(),
+            );
             let mut height = None;
             for (name, running, registrations, checking, log, expected) in &cases {
                 app.mcp_setup.registrations = registrations.clone();
@@ -2281,8 +2311,10 @@ fn token_panel_keeps_its_height_and_says_what_each_state_means() {
         for width in [560., 900.] {
             let mut app = fixture();
             app.preferences.theme = mode;
-            let mut renderer =
-                iced::Renderer::new(iced::Font::with_name("Malgun Gothic"), 14.into());
+            let mut renderer = iced::Renderer::new(
+                iced::Font::with_name("Malgun Gothic"),
+                crate::theme::size::DEFAULT.into(),
+            );
             let mut height = None;
             for (name, token, busy, expected) in token_panel_cases() {
                 app.mcp_setup.token = token;
@@ -2342,8 +2374,10 @@ fn reissuing_the_token_does_not_move_the_settings_controls() {
             // These panels sit in the advanced part, opened here.
             app.mcp_advanced = Some(true);
             app.preferences.theme = mode;
-            let mut renderer =
-                iced::Renderer::new(iced::Font::with_name("Malgun Gothic"), 14.into());
+            let mut renderer = iced::Renderer::new(
+                iced::Font::with_name("Malgun Gothic"),
+                crate::theme::size::DEFAULT.into(),
+            );
             let mut tree = Tree::empty();
             let mut baseline = None;
             for (frame, (name, token, busy, _)) in token_panel_cases().into_iter().enumerate() {
@@ -2416,8 +2450,10 @@ fn mcp_assistant_keeps_controls_and_outer_scroll_fixed_during_results() {
             app.mcp_advanced = Some(true);
             app.mcp_setup.client = crate::mcp_setup::Client::ChatGptDesktop;
             app.preferences.theme = mode;
-            let mut renderer =
-                iced::Renderer::new(iced::Font::with_name("Malgun Gothic"), 14.into());
+            let mut renderer = iced::Renderer::new(
+                iced::Font::with_name("Malgun Gothic"),
+                crate::theme::size::DEFAULT.into(),
+            );
             let mut tree = Tree::empty();
             let mut baseline = None;
             for (frame, status) in [
@@ -2492,8 +2528,10 @@ fn settings_retained_layout_is_stable_across_native_busy_transitions() {
             let mut app = fixture();
             app.settings_section = crate::app::SettingsSection::Widget;
             app.preferences.theme = mode;
-            let mut renderer =
-                iced::Renderer::new(iced::Font::with_name("Malgun Gothic"), 14.into());
+            let mut renderer = iced::Renderer::new(
+                iced::Font::with_name("Malgun Gothic"),
+                crate::theme::size::DEFAULT.into(),
+            );
             let mut tree = Tree::empty();
             let mut baseline = None;
             let mut scroll_baseline = None;
@@ -2631,8 +2669,10 @@ fn full_settings_shell_keeps_layout_through_real_native_errors_and_recovery() {
                     app.widget_attached = true;
                     app.desktop_message = "바탕화면 정상 연결 fixture".into();
                     app.error = unrelated.into();
-                    let mut renderer =
-                        iced::Renderer::new(iced::Font::with_name("Malgun Gothic"), 14.into());
+                    let mut renderer = iced::Renderer::new(
+                        iced::Font::with_name("Malgun Gothic"),
+                        crate::theme::size::DEFAULT.into(),
+                    );
                     let mut tree = Tree::empty();
                     let mut baseline = None;
                     for (frame, failed) in [false, true, false, true, false].into_iter().enumerate()
@@ -2777,7 +2817,10 @@ fn native_error_sources_clear_independently_and_remain_visible_outside_settings(
     });
     let visible_text = |app: &App| {
         let size = Size::new(1160., 820.);
-        let renderer = iced::Renderer::new(iced::Font::with_name("Malgun Gothic"), 14.into());
+        let renderer = iced::Renderer::new(
+            iced::Font::with_name("Malgun Gothic"),
+            crate::theme::size::DEFAULT.into(),
+        );
         let mut element = app.view(app.manager);
         let mut tree = Tree::new(element.as_widget());
         let node = element.as_widget_mut().layout(
@@ -2834,7 +2877,10 @@ fn settings_search_keeps_native_errors_visible_until_settings_returns() {
             app.preferences.theme = mode;
             app.error = "별도 저장 오류 fixture".into();
             let size = Size::new(1160., 820.);
-            let renderer = iced::Renderer::new(iced::Font::with_name("Malgun Gothic"), 14.into());
+            let renderer = iced::Renderer::new(
+                iced::Font::with_name("Malgun Gothic"),
+                crate::theme::size::DEFAULT.into(),
+            );
             let mut tree = Tree::empty();
             let mut inspect = |app: &App| {
                 let mut element = app.view(app.manager);
@@ -2916,7 +2962,10 @@ fn diary_and_widget_headings_have_separate_year_and_month_targets() {
         app.widget_attached = true;
         let size = Size::new(960., 640.);
         let bounds = Rectangle::new(Point::ORIGIN, size);
-        let renderer = iced::Renderer::new(iced::Font::with_name("Malgun Gothic"), 14.into());
+        let renderer = iced::Renderer::new(
+            iced::Font::with_name("Malgun Gothic"),
+            crate::theme::size::DEFAULT.into(),
+        );
         let mut element = app.view(if diary {
             app.manager
         } else {
@@ -2991,7 +3040,10 @@ fn widget_item_clicks_open_the_item_and_double_click_opens_the_day() {
             .find(|(s, _)| s == "완료할 일정")
             .expect("the item title is drawn in its cell")
             .1;
-        let renderer = iced::Renderer::new(iced::Font::with_name("Malgun Gothic"), 14.into());
+        let renderer = iced::Renderer::new(
+            iced::Font::with_name("Malgun Gothic"),
+            crate::theme::size::DEFAULT.into(),
+        );
         let mut element = app.view(app.widget.unwrap());
         let mut tree = Tree::new(element.as_widget());
         let node = element.as_widget_mut().layout(
@@ -3057,8 +3109,10 @@ fn widget_background_alpha_changes_without_fading_solid_ink() {
         let render = |app: &App| {
             let size = Size::new(960.0, 640.0);
             let bounds = Rectangle::new(Point::ORIGIN, size);
-            let mut renderer =
-                iced::Renderer::new(iced::Font::with_name("Malgun Gothic"), 14.into());
+            let mut renderer = iced::Renderer::new(
+                iced::Font::with_name("Malgun Gothic"),
+                crate::theme::size::DEFAULT.into(),
+            );
             renderer.reset(bounds);
             let mut element = app.view(id);
             let mut tree = Tree::new(element.as_widget());
@@ -3357,7 +3411,10 @@ fn render_theme_previews() {
             app.editor_in_quick = name.starts_with("quick-");
         }
         app.preferences.widget_opacity = 65;
-        let mut renderer = iced::Renderer::new(iced::Font::with_name("Malgun Gothic"), 14.into());
+        let mut renderer = iced::Renderer::new(
+            iced::Font::with_name("Malgun Gothic"),
+            crate::theme::size::DEFAULT.into(),
+        );
         let bounds = Rectangle::new(Point::ORIGIN, size);
         renderer.reset(bounds);
         let mut element = app.view(if name.starts_with("jump-") {
@@ -3445,7 +3502,10 @@ fn diary_dates_select_once_and_create_new_event_on_double_click() {
         let expected = "2026-09-27";
         let size = Size::new(960., 640.);
         let bounds = Rectangle::new(Point::ORIGIN, size);
-        let renderer = iced::Renderer::new(iced::Font::with_name("Malgun Gothic"), 14.into());
+        let renderer = iced::Renderer::new(
+            iced::Font::with_name("Malgun Gothic"),
+            crate::theme::size::DEFAULT.into(),
+        );
         let mut element = if weekly {
             crate::views::week(&app)
         } else {
@@ -3520,7 +3580,10 @@ fn diary_week_event_controls_do_not_trigger_date_creation() {
     app.snapshot = worker::snapshot(app.store.as_ref().unwrap(), &app.scope()).unwrap();
     let size = Size::new(960., 640.);
     let bounds = Rectangle::new(Point::ORIGIN, size);
-    let renderer = iced::Renderer::new(iced::Font::with_name("Malgun Gothic"), 14.into());
+    let renderer = iced::Renderer::new(
+        iced::Font::with_name("Malgun Gothic"),
+        crate::theme::size::DEFAULT.into(),
+    );
     let mut element = crate::views::week(&app);
     let mut tree = Tree::new(element.as_widget());
     let node = element.as_widget_mut().layout(
@@ -3580,7 +3643,10 @@ fn widget_and_diary_event_forms_share_panel_geometry() {
     let mut app = fixture();
     app.quick_window = Some(window::Id::unique());
     let _ = app.update(Message::New(Kind::Event, None));
-    let renderer = iced::Renderer::new(iced::Font::with_name("Malgun Gothic"), 14.into());
+    let renderer = iced::Renderer::new(
+        iced::Font::with_name("Malgun Gothic"),
+        crate::theme::size::DEFAULT.into(),
+    );
     let mut inputs = Vec::new();
     for quick in [false, true] {
         app.editor_in_quick = quick;
@@ -3616,6 +3682,10 @@ fn widget_and_diary_event_forms_share_panel_geometry() {
                 field.x -= 255.;
                 field.y -= 130.;
             }
+            // The panel sits at another place in each window, and adding that place to
+            // a fraction of a pixel rounds differently.
+            field.x = (field.x * 100.).round() / 100.;
+            field.y = (field.y * 100.).round() / 100.;
         }
         inputs.push(fields);
     }
@@ -3641,7 +3711,10 @@ fn windows_picker_tiles_choose_year_then_month_without_typing() {
     fn choose(app: &App, label: &str, expected: &[String]) -> Vec<Message> {
         let size = Size::new(360., 420.);
         let bounds = Rectangle::new(Point::ORIGIN, size);
-        let renderer = iced::Renderer::new(iced::Font::with_name("Malgun Gothic"), 14.into());
+        let renderer = iced::Renderer::new(
+            iced::Font::with_name("Malgun Gothic"),
+            crate::theme::size::DEFAULT.into(),
+        );
         let mut element = app.view(app.widget_ui.jump.as_ref().unwrap().window);
         let mut tree = Tree::new(element.as_widget());
         let node = element.as_widget_mut().layout(
@@ -3736,7 +3809,10 @@ fn picker_grid_and_expanded_date_entry_fit_minimum_window() {
                 let _ = app.jump_message(JumpMessage::Date("2027-02-29".into()));
                 let _ = app.jump_message(JumpMessage::ApplyDate);
             }
-            let renderer = iced::Renderer::new(iced::Font::with_name("Malgun Gothic"), 14.into());
+            let renderer = iced::Renderer::new(
+                iced::Font::with_name("Malgun Gothic"),
+                crate::theme::size::DEFAULT.into(),
+            );
             let mut element = app.view(app.widget_ui.jump.as_ref().unwrap().window);
             let mut tree = Tree::new(element.as_widget());
             let node = element.as_widget_mut().layout(
@@ -4377,7 +4453,10 @@ fn render_past_days_previews() {
     let size = Size::new(1160., 820.);
     let frame = |app: &App, name: &str| {
         let mut element = crate::views::view(app, app.manager);
-        let mut renderer = iced::Renderer::new(iced::Font::with_name("Malgun Gothic"), 14.into());
+        let mut renderer = iced::Renderer::new(
+            iced::Font::with_name("Malgun Gothic"),
+            crate::theme::size::DEFAULT.into(),
+        );
         let mut tree = Tree::new(element.as_widget());
         let node = element.as_widget_mut().layout(
             &mut tree,
@@ -4465,7 +4544,10 @@ fn render_project_meta_previews() {
         app.manager_size = size;
         let app = &*app;
         let mut element = crate::views::view(app, app.manager);
-        let mut renderer = iced::Renderer::new(iced::Font::with_name("Malgun Gothic"), 14.into());
+        let mut renderer = iced::Renderer::new(
+            iced::Font::with_name("Malgun Gothic"),
+            crate::theme::size::DEFAULT.into(),
+        );
         let mut tree = Tree::new(element.as_widget());
         let node = element.as_widget_mut().layout(
             &mut tree,
@@ -4537,7 +4619,10 @@ fn render_project_record_previews() {
         app.manager_size = size;
         let app = &*app;
         let mut element = crate::views::view(app, app.manager);
-        let mut renderer = iced::Renderer::new(iced::Font::with_name("Malgun Gothic"), 14.into());
+        let mut renderer = iced::Renderer::new(
+            iced::Font::with_name("Malgun Gothic"),
+            crate::theme::size::DEFAULT.into(),
+        );
         let mut tree = Tree::new(element.as_widget());
         let node = element.as_widget_mut().layout(
             &mut tree,
@@ -4901,7 +4986,10 @@ fn widget_operations(
 fn every_way_into_a_settings_section_starts_at_its_top() {
     use crate::app::SettingsSection;
     let size = Size::new(1160., 820.);
-    let renderer = iced::Renderer::new(iced::Font::with_name("Malgun Gothic"), 14.into());
+    let renderer = iced::Renderer::new(
+        iced::Font::with_name("Malgun Gothic"),
+        crate::theme::size::DEFAULT.into(),
+    );
     let settings_offset = |app: &App, tree: &mut Tree, scroll_to: Option<f32>, ops| {
         let mut element = crate::views::settings(app);
         tree.diff(element.as_widget());
@@ -5580,7 +5668,10 @@ fn another_tab_or_project_opens_at_the_top_and_the_same_one_stays() {
         .unwrap();
     run_message(&mut app, Message::Project(Some(first.clone())));
     let size = Size::new(1160., 820.);
-    let renderer = iced::Renderer::new(iced::Font::with_name("Malgun Gothic"), 14.into());
+    let renderer = iced::Renderer::new(
+        iced::Font::with_name("Malgun Gothic"),
+        crate::theme::size::DEFAULT.into(),
+    );
     let offset = |app: &App, tree: &mut Tree, scroll_to: Option<f32>, ops| {
         let mut element = crate::views::projects(app);
         tree.diff(element.as_widget());
