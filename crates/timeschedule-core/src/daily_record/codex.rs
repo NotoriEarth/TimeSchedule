@@ -10,8 +10,7 @@
 //! A person's message carries a `client_id`. On 2026-11-24 every one of 346 messages in
 //! sessions opened from the Codex app had one, and none of 722 messages written by
 //! `codex exec`, subagents or automations did (Codex CLI 0.164 to 0.169.1).
-use super::{Item, Parsed, Role, Rows};
-use crate::chat_history::command;
+use super::{command, Item, Parsed, Role, Rows};
 use serde_json::Value;
 
 fn text(item: &Value) -> String {

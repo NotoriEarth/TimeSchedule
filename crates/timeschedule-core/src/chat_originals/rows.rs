@@ -1,3 +1,4 @@
+//! Reads a chat session file one row at a time.
 use std::io::{BufRead, Read};
 
 // Skip large protocol blobs without allocating their full line.

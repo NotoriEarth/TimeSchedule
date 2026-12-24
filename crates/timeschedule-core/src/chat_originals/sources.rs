@@ -1,6 +1,6 @@
 //! Finds the session files of both tools that belong to a registered project.
-use super::{OriginalsProject, ToolHomes};
-use crate::{chat_history::transcript::line, project_records::repo_key};
+use super::{rows::line, OriginalsProject, ToolHomes};
+use crate::project_records::repo_key;
 use serde_json::Value;
 use std::{
     collections::BTreeMap,

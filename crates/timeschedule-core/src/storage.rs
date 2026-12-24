@@ -637,7 +637,7 @@ pub(crate) fn migrate_to(connection: &mut Connection, target: i64) -> Result<(),
             .map_err(database_error)?;
     }
     if version < 9 && target >= 9 {
-        crate::codex_chats::migrate(&transaction)?;
+        crate::chat_capture::migrate(&transaction)?;
     }
     if version < 10 && target >= 10 {
         transaction
@@ -666,7 +666,7 @@ pub(crate) fn migrate_to(connection: &mut Connection, target: i64) -> Result<(),
         transaction.execute_batch("ALTER TABLE portfolio_editions ADD COLUMN terra_source TEXT; PRAGMA user_version=12;").map_err(database_error)?;
     }
     if version < 13 && target >= 13 {
-        // Reparse pre-upgrade transcripts through the normal edit-preserving scan.
+        // This made the excerpt scan of that time read every session again.
         transaction
             .execute_batch("UPDATE codex_chat_sessions SET file_size=-1; PRAGMA user_version=13;")
             .map_err(database_error)?;

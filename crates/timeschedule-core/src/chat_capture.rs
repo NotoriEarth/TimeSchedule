@@ -9,11 +9,8 @@ use crate::{
 use rusqlite::{params, Connection, OptionalExtension};
 use std::path::Path;
 
-pub(crate) mod command;
-pub(crate) mod transcript;
-
 /// `codex_chat_projects` is the switch. `codex_chat_sessions` said which diary entry
-/// held the excerpt of a session. Nothing has read or written it since 0.46.0, and it
+/// held the excerpt of a session. Since 0.46.0 only the upgrade steps touch it, and it
 /// stays because existing databases have it.
 pub(crate) fn migrate(c: &Connection) -> Result<(), String> {
     c.execute_batch("CREATE TABLE codex_chat_projects(

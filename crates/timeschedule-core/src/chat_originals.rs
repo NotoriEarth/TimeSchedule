@@ -18,6 +18,7 @@ use std::{
     time::UNIX_EPOCH,
 };
 
+pub(crate) mod rows;
 mod sources;
 use sources::{discover, Found};
 
