@@ -41,7 +41,7 @@
 | `experience` | 채팅에서 확인한 경험 | 예 |
 | `manual` | 사람이 직접 쓴 기록 | 예 |
 | `other` | 위에 없는 앞머리 | 예 |
-| `chat` | 채팅 발췌(세션의 앞 40KB와 뒤 48KB) | `--origin`에 넣을 때만 |
+| `chat` | 0.45.0까지 만든 채팅 발췌(세션의 앞 40KB와 뒤 48KB). 0.46.0부터 새로 생기지 않는다 | `--origin`에 넣을 때만 |
 
 `--origin daily,agent`처럼 쉼표로 여럿을 고른다. 이 고르기는 `list`와 `search`에만 있다. `show --id`는 ID를 준 기록이면 채팅 발췌도 보여 준다. 채팅 발췌를 기본에서 뺀 것은 2026-11-26 사용자가 승인한 설계다. 이 PC에서 발췌 16건이 기록 글자 수의 대부분(30만 자)이었고, 같은 대화를 `transcript`가 말한 쪽별로 온전히 읽는다.
 
@@ -75,7 +75,7 @@
 ```json
 {"outcome": "ok", "projects": [
   {"id": "41aa…", "title": "TimeSchedule", "folder": "C:\\LSH\\TimeSchedule", "capture": true,
-   "records": {"agent": 55, "chat": 16, "daily": 7}, "firstDate": "2026-10-31", "lastDate": "2026-11-26",
+   "records": {"agent": 55, "daily": 7}, "firstDate": "2026-10-31", "lastDate": "2026-11-26",
    "originals": 634, "dailyDays": 3}]}
 ```
 

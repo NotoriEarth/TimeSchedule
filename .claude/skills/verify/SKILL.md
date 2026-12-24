@@ -162,7 +162,7 @@ Run `stop` after every run, including failed ones. A leftover instance keeps its
 ## Never do this in a verification run
 
 - Do not apply a registration in **설정 → AI 연결 (MCP)** (`다시 등록`, `등록 준비`, then `등록 적용`). It rewrites the user's real `~\.codex\config.toml`, `~\.claude.json` or Claude Desktop configuration to point at the scratch instance. The connection board itself only reads them.
-- Do not turn on `Codex·Claude Code 채팅 자동 수집` for a project. It copies the user's real chat history into the run's database and into your evidence.
+- Do not turn on `Codex·Claude Code 채팅 자동 수집` for a project. The run has a data folder of its own but finds the user's real document store, so it would keep their chat files there.
 - Do not press `만들기` under `프로젝트 기록 만들기`, `하루 정리 만들기` or `지금 모두 정리`. They send content to an external model through the user's Codex login. The first press of `프로젝트 기록 만들기` only counts the input and is safe.
 
 When a change is about one of these, stop and ask the user how they want it verified.
