@@ -5,8 +5,7 @@
 //! entry, the text it put there, and the revision it last saw. A newer record replaces
 //! the text only while the entry is still in that project and day with exactly that
 //! text. An entry the owner edited, moved or deleted is not touched and not made again.
-//! The receipt has no reference to the entry, so it outlives a deleted one, like
-//! `codex_chat_sessions` does for chat excerpts.
+//! The receipt has no reference to the entry, so it outlives a deleted one.
 //!
 //! Revisions count within one folder (`repoKey`), so the folder is part of the receipt:
 //! after the project moves to another folder, the records made there start their own

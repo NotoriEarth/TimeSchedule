@@ -1021,7 +1021,7 @@ impl App {
         let data_dir = self.data_dir.clone();
         worker::job(
             store,
-            move |s| Ok(worker::scan_chats(s, &data_dir, false)),
+            move |s| Ok(worker::scan_chats(s, &data_dir)),
             Message::ChatsScanned,
         )
     }
@@ -3909,7 +3909,6 @@ mod tests {
     }
     fn empty_scan() -> worker::ChatScan {
         worker::ChatScan {
-            excerpts: Ok(Default::default()),
             originals: Ok(Default::default()),
             daily: Ok(Default::default()),
             project: Ok(Default::default()),

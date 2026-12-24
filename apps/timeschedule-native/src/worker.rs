@@ -287,7 +287,7 @@ pub fn fetch_form(store: &Storage, hit: &SearchHit) -> Result<Form, String> {
         _ => Err("지원되지 않는 검색 결과입니다.".into()),
     }
 }
-pub(crate) fn codex_home() -> Result<std::path::PathBuf, String> {
+fn codex_home() -> Result<std::path::PathBuf, String> {
     std::env::var_os("CODEX_HOME")
         .map(std::path::PathBuf::from)
         .or_else(|| {
@@ -295,12 +295,11 @@ pub(crate) fn codex_home() -> Result<std::path::PathBuf, String> {
         })
         .ok_or_else(|| "Codex 사용자 폴더를 찾을 수 없습니다.".into())
 }
-/// What one chat scan did: the diary excerpts, the originals kept in the document store,
-/// and the daily records shown in the diary. Each part has its own result, so one that
-/// could not start does not hide what the others did.
+/// What one chat scan did: the originals kept in the document store, and the daily and
+/// project records shown in the diary. Each part has its own result, so one that could
+/// not start does not hide what the others did.
 #[derive(Debug, Clone)]
 pub struct ChatScan {
-    pub excerpts: Result<timeschedule_core::chat_history::ScanReport, String>,
     pub originals: Result<timeschedule_core::chat_originals::OriginalsReport, String>,
     pub daily: Result<timeschedule_core::daily_record::diary::DiaryReport, String>,
     /// The project records shown in the diary.
@@ -308,11 +307,10 @@ pub struct ChatScan {
 }
 
 impl ChatScan {
-    /// A part that could not start, or excerpt files, originals or daily records that
-    /// could not be read, kept or shown.
+    /// A part that could not start, or originals or records that could not be kept or
+    /// shown.
     pub fn needs_attention(&self) -> bool {
-        self.excerpts.as_ref().map_or(true, |r| r.failed > 0)
-            || self.originals.as_ref().map_or(true, |o| o.failed > 0)
+        self.originals.as_ref().map_or(true, |o| o.failed > 0)
             || self.daily.as_ref().map_or(true, |d| d.failed > 0)
             || self.project.as_ref().map_or(true, |d| d.failed > 0)
     }
@@ -350,11 +348,6 @@ impl ChatScan {
                     format!("프로젝트 기록 {n}개를 다이어리에 반영하지 못했습니다. 다음 확인 때 재시도합니다.")
                 },
             ),
-            problem(
-                &self.excerpts,
-                |r| r.failed,
-                |n| format!("로컬 채팅 파일 {n}개를 읽지 못했습니다. 다음 확인 때 재시도합니다."),
-            ),
         ];
         let mut problems = Vec::new();
         for problem in parts.into_iter().flatten() {
@@ -368,12 +361,6 @@ impl ChatScan {
     /// What the scan put in the diary. Empty when the diary did not change.
     pub fn notices(&self) -> Vec<String> {
         let mut notices = Vec::new();
-        let saved = self.excerpts.as_ref().map_or(0, |r| r.saved);
-        if saved > 0 {
-            notices.push(format!(
-                "로컬 채팅 {saved}건을 프로젝트 이력에 반영했습니다."
-            ));
-        }
         let shown = self.daily.as_ref().map_or(0, |d| d.added + d.updated);
         if shown > 0 {
             notices.push(format!("하루 기록 {shown}건을 다이어리에 반영했습니다."));
@@ -388,9 +375,9 @@ impl ChatScan {
     }
 }
 
-pub fn scan_chats(store: &Storage, data_dir: &std::path::Path, reread: bool) -> ChatScan {
+pub fn scan_chats(store: &Storage, data_dir: &std::path::Path) -> ChatScan {
     let claude_home = claude_home();
-    scan_from(store, codex_home(), claude_home.as_deref(), reread, || {
+    scan_from(store, codex_home(), claude_home.as_deref(), || {
         crate::record_original::originals_vault(data_dir)
     })
 }
@@ -402,10 +389,9 @@ fn scan_from(
     store: &Storage,
     codex: Result<std::path::PathBuf, String>,
     claude: Option<&std::path::Path>,
-    reread: bool,
     vault: impl FnOnce() -> Result<std::path::PathBuf, String>,
 ) -> ChatScan {
-    // Keeping originals, showing daily records and the excerpt scan do not stop each other.
+    // Keeping originals and showing daily and project records do not stop each other.
     let projects = store.originals_projects();
     let captured = projects
         .as_ref()
@@ -440,12 +426,7 @@ fn scan_from(
         Err(e) if captured => Err(e.clone()),
         Err(_) => Ok(Default::default()),
     };
-    let excerpts = codex
-        .as_ref()
-        .map_err(String::clone)
-        .and_then(|home| store.scan_local_chats(home, claude, reread));
     ChatScan {
-        excerpts,
         originals,
         daily,
         project,
@@ -1742,18 +1723,12 @@ mod tests {
         keep_project_record(&vault, &id, &key);
         let no_home = "Codex 사용자 폴더를 찾을 수 없습니다.";
         // Without captured chats, no store found is nothing to show, not a problem.
-        let scan = scan_from(&store, Err(no_home.into()), None, true, || {
+        let scan = scan_from(&store, Err(no_home.into()), None, || {
             Err("문서 저장소를 찾지 못했습니다.".into())
         });
         assert_eq!(scan.project, Ok(Default::default()));
-        assert!(scan.originals.is_ok());
-        let scan = scan_from(
-            &store,
-            Err(no_home.into()),
-            None,
-            true,
-            || Ok(vault.clone()),
-        );
+        assert!(!scan.needs_attention(), "{:?}", scan.problems());
+        let scan = scan_from(&store, Err(no_home.into()), None, || Ok(vault.clone()));
         assert_eq!(scan.project.as_ref().unwrap().added, 1);
         assert_eq!(scan.daily, Ok(Default::default()));
         assert!(scan.originals.is_ok());
@@ -1792,17 +1767,10 @@ mod tests {
         });
         std::fs::write(records.join("2026-11-20.json"), record.to_string()).unwrap();
         keep_project_record(&vault, &id, &key);
-        // No home folder of Codex: nothing to keep or excerpt, but the store is there.
+        // No home folder of Codex: nothing to keep, but the store is there.
         let no_home = "Codex 사용자 폴더를 찾을 수 없습니다.";
-        let scan = scan_from(
-            &store,
-            Err(no_home.into()),
-            None,
-            true,
-            || Ok(vault.clone()),
-        );
+        let scan = scan_from(&store, Err(no_home.into()), None, || Ok(vault.clone()));
         assert_eq!(scan.daily.as_ref().unwrap().added, 1);
-        assert_eq!(scan.excerpts.as_ref().unwrap_err(), no_home);
         assert_eq!(scan.originals.as_ref().unwrap_err(), no_home);
         assert!(scan.needs_attention());
         assert_eq!(scan.problems(), [no_home]);
@@ -1830,6 +1798,59 @@ mod tests {
                 .len(),
             1
         );
+    }
+    /// A captured project's chats are kept whole in the document store, where the daily
+    /// records read them. The diary gets no copy of them.
+    #[test]
+    fn a_scan_keeps_the_chats_and_puts_none_of_them_in_the_diary() {
+        let dir = crate::record_inbox::tests::TestDir::new();
+        let repo = dir.0.join("repo");
+        std::fs::create_dir_all(&repo).unwrap();
+        let store = Storage::open(":memory:").unwrap();
+        let mut project = Form::new(Kind::Project, String::new(), None);
+        project.title = "작업".into();
+        project.repo_path = repo.to_string_lossy().into_owned();
+        project.save(&store).unwrap();
+        let id = store.list_projects().unwrap().remove(0).id;
+        store.set_chat_capture(&id, true).unwrap();
+        let session = uuid::Uuid::new_v4().to_string();
+        let write = |path: std::path::PathBuf, rows: &[serde_json::Value]| {
+            std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+            let text: String = rows.iter().map(|row| format!("{row}\n")).collect();
+            std::fs::write(path, text).unwrap();
+        };
+        let codex = dir.0.join("codex");
+        write(
+            codex.join(format!(
+                "sessions/2026/11/19/rollout-2026-11-19-{session}.jsonl"
+            )),
+            &[
+                serde_json::json!({"type": "session_meta", "payload": {"id": session, "cwd": repo,
+                    "originator": "Codex Desktop", "timestamp": "2026-11-19T10:10:18Z"}}),
+                serde_json::json!({"type": "event_msg", "payload": {"type": "item_completed",
+                    "thread_id": session, "item": {"type": "UserMessage", "id": "first",
+                    "content": [{"text": "파란 우산"}]}}}),
+            ],
+        );
+        let claude = dir.0.join("claude");
+        write(
+            claude.join(format!("projects/repo/{session}.jsonl")),
+            &[
+                serde_json::json!({"type": "user", "uuid": "first", "sessionId": session,
+                "cwd": repo, "timestamp": "2026-11-19T11:00:00Z", "entrypoint": "cli",
+                "isSidechain": false, "message": {"role": "user", "content": "초록 등대"}}),
+            ],
+        );
+        let vault = dir.0.join("vault");
+        std::fs::create_dir_all(&vault).unwrap();
+        let scan = scan_from(&store, Ok(codex), Some(&claude), || Ok(vault.clone()));
+        assert_eq!(scan.problems(), Vec::<String>::new());
+        assert_eq!(scan.originals.as_ref().unwrap().archived, 2);
+        assert_eq!(scan.notices(), Vec::<String>::new());
+        let entries = store
+            .list_entries("2026-11-01", "2026-11-30", None, 0)
+            .unwrap();
+        assert!(entries.is_empty(), "{entries:?}");
     }
     #[test]
     fn fetch_search_result_reads_original_body() {
