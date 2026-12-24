@@ -3,7 +3,8 @@
 Source: crates.io `iced_tiny_skia` **0.14.1**, upstream commit
 `0ecf60664df7b8ac7d7aef5f7279d5323027f693`, `tiny_skia/` directory in
 <https://github.com/iced-rs/iced>. The normalized Cargo manifest and all existing
-source files are preserved except `src/lib.rs`; the MIT license is included.
+source files are preserved except `src/lib.rs` and `src/layer.rs`; the MIT license is
+included.
 
 Local change: when damage rectangles cover a summed area greater than 25% of the
 viewport, `Renderer::draw` redraws the full viewport once. The sum
@@ -19,8 +20,14 @@ task, GPU dependency, or user-data behavior changes. The workspace release profi
 also compiles `tiny-skia` and `iced_tiny_skia` at `opt-level = 3`; the rest stays at
 the existing size-oriented setting.
 
-`src/damage_tests.rs` checks complete redraws at four display scales and preserves
-empty/small updates. Run `cargo test -p iced_tiny_skia --lib` from
+Second local change (0.47.0, `src/layer.rs`): the damage of a text placed by its center
+or right edge covers where it is drawn. Upstream takes the point the text is aligned to
+for its top left corner, so when only the label of a pick list changed, its upper half
+kept the old letters.
+
+`src/damage_tests.rs` checks complete redraws at four display scales, preserves
+empty/small updates, and checks that a changed centered label leaves nothing of the old
+one. Run `cargo test -p iced_tiny_skia --lib` from
 the repository root. The app's explicit release benchmark exercises real settings
 wheel input, checks the unchanged 60px wheel step, and compares every frame with a
 complete redraw:

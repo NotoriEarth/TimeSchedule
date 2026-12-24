@@ -145,3 +145,66 @@ fn large_single_region_also_uses_complete_redraw_at_fractional_scale() {
     };
     assert!(render(&[dirty], 1.5).data() == render(&[bounds], 1.5).data());
 }
+
+/// Wide enough that repainting a label is far below what redraws the whole frame.
+const LABEL_FRAME: Rectangle = Rectangle {
+    x: 0.,
+    y: 0.,
+    width: 200.,
+    height: 200.,
+};
+
+/// A frame with one line of text placed by its center at (100, 100), as a pick list
+/// places its label.
+fn centered_label(content: &str, align_x: crate::core::text::Alignment) -> Renderer {
+    use crate::core::{alignment, text};
+    let mut renderer = Renderer::new(Font::default(), Pixels(14.));
+    renderer.reset(LABEL_FRAME);
+    text::Renderer::fill_text(
+        &mut renderer,
+        text::Text {
+            content: content.to_owned(),
+            bounds: Size::new(80., 20.),
+            size: Pixels(16.),
+            line_height: text::LineHeight::Absolute(Pixels(20.)),
+            font: Font::default(),
+            align_x,
+            align_y: alignment::Vertical::Center,
+            shaping: text::Shaping::Basic,
+            wrapping: text::Wrapping::None,
+        },
+        Point::new(100., 100.),
+        Color::WHITE,
+        LABEL_FRAME,
+    );
+    renderer
+}
+
+fn paint(renderer: &mut Renderer, pixels: &mut tiny_skia::Pixmap, damage: &[Rectangle]) {
+    renderer.draw(
+        &mut pixels.as_mut(),
+        &mut tiny_skia::Mask::new(200, 200).unwrap(),
+        &Viewport::with_physical_size(Size::new(200, 200), 1.),
+        damage,
+        Color::BLACK,
+    );
+}
+
+#[test]
+fn a_changed_label_placed_by_its_center_leaves_nothing_of_the_old_one() {
+    use crate::core::text::Alignment;
+    for align_x in [Alignment::Left, Alignment::Center, Alignment::Right] {
+        let mut old = centered_label("HMHMH", align_x);
+        let mut new = centered_label("oooo", align_x);
+        let mut wanted = tiny_skia::Pixmap::new(200, 200).unwrap();
+        paint(&mut new, &mut wanted, &[LABEL_FRAME]);
+        let mut pixels = tiny_skia::Pixmap::new(200, 200).unwrap();
+        paint(&mut old, &mut pixels, &[LABEL_FRAME]);
+        assert_ne!(pixels.data(), wanted.data(), "no text was drawn");
+        let damage = Layer::damage(&old.layers()[0], &new.layers()[0]);
+        let area: f32 = damage.iter().map(Rectangle::area).sum();
+        assert!(area < LABEL_FRAME.area() * 0.25, "the whole frame is redrawn");
+        paint(&mut new, &mut pixels, &damage);
+        assert!(pixels.data() == wanted.data(), "{align_x:?}: {damage:?}");
+    }
+}

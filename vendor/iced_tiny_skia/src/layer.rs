@@ -1,5 +1,7 @@
 use crate::Primitive;
 use crate::core::renderer::Quad;
+use crate::core::alignment::Vertical;
+use crate::core::text::Alignment;
 use crate::core::{
     self, Background, Color, Point, Rectangle, Svg, Transformation,
 };
@@ -19,6 +21,33 @@ pub struct Layer {
     pub primitives: Vec<Item<Primitive>>,
     pub images: Vec<Image>,
     pub text: Vec<Item<Text>>,
+}
+
+/// Where `text` can paint. The position of a cached text is the point it is aligned to,
+/// as `text::Pipeline::draw_cached` draws it; `Text::visible_bounds` takes it for the
+/// top left corner, so a centered label was repainted from its middle down.
+fn text_bounds(text: &Text) -> Option<Rectangle> {
+    let Text::Cached {
+        bounds,
+        align_x,
+        align_y,
+        clip_bounds,
+        ..
+    } = text
+    else {
+        return text.visible_bounds();
+    };
+    let x = match align_x {
+        Alignment::Default | Alignment::Left | Alignment::Justified => bounds.x,
+        Alignment::Center => bounds.x - bounds.width / 2.0,
+        Alignment::Right => bounds.x - bounds.width,
+    };
+    let y = match align_y {
+        Vertical::Top => bounds.y,
+        Vertical::Center => bounds.y - bounds.height / 2.0,
+        Vertical::Bottom => bounds.y - bounds.height,
+    };
+    Rectangle { x, y, ..*bounds }.intersection(clip_bounds)
 }
 
 impl Layer {
@@ -235,7 +264,7 @@ impl Layer {
             |item| {
                 item.as_slice()
                     .iter()
-                    .filter_map(Text::visible_bounds)
+                    .filter_map(text_bounds)
                     .map(|bounds| bounds * item.transformation())
                     .collect()
             },
@@ -244,7 +273,7 @@ impl Layer {
                     text_a.as_slice(),
                     text_b.as_slice(),
                     |text| {
-                        text.visible_bounds()
+                        text_bounds(text)
                             .into_iter()
                             .map(|bounds| bounds * text_a.transformation())
                             .collect()
