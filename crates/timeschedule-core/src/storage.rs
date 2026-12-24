@@ -793,6 +793,55 @@ fn note_from_row(row: &Row<'_>) -> rusqlite::Result<Note> {
 mod tests {
     use super::*;
 
+    /// Portfolios written before 0.45.0 and the role answered for them are kept: the
+    /// app no longer opens them, and no step may drop them.
+    #[test]
+    fn a_v9_portfolio_edition_and_its_role_answer_survive_every_later_step() {
+        let mut c = Connection::open_in_memory().unwrap();
+        c.execute_batch("PRAGMA foreign_keys=ON").unwrap();
+        migrate_to(&mut c, 9).unwrap();
+        c.execute_batch(
+            "INSERT INTO projects VALUES('p','앱','','','2026-11-19T00:00:00Z');
+             INSERT INTO portfolio_answers VALUES('p','');
+             INSERT INTO portfolio_editions(project_id,revision,folder,markdown,evidence,published)
+             VALUES('p',3,'f','편집한 문장','근거',1);",
+        )
+        .unwrap();
+        migrate(&mut c).unwrap();
+        let version: i64 = c
+            .query_row("PRAGMA user_version", [], |r| r.get(0))
+            .unwrap();
+        assert_eq!(version, SCHEMA_VERSION);
+        let kept: Vec<rusqlite::types::Value> = c
+            .query_row(
+                "SELECT project_id,revision,folder,markdown,evidence,published,selection,
+                   last_used,terra_source,carried_edit FROM portfolio_editions",
+                [],
+                |r| (0..10).map(|i| r.get(i)).collect(),
+            )
+            .unwrap();
+        use rusqlite::types::Value::{Integer, Null, Text};
+        assert_eq!(
+            kept,
+            [
+                Text("p".into()),
+                Integer(3),
+                Text("f".into()),
+                Text("편집한 문장".into()),
+                Text("근거".into()),
+                Integer(1),
+                Null,
+                Integer(3),
+                Null,
+                Null
+            ]
+        );
+        let answer: String = c
+            .query_row("SELECT answer FROM portfolio_answers", [], |r| r.get(0))
+            .unwrap();
+        assert_eq!(answer, "");
+    }
+
     #[test]
     fn guarded_event_save_rejects_stale_versions_and_retains_newer_content() {
         let store = Storage::open(":memory:").unwrap();
