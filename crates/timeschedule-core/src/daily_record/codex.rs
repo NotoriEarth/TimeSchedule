@@ -10,8 +10,7 @@
 //! A person's message carries a `client_id`. On 2026-11-24 every one of 346 messages in
 //! sessions opened from the Codex app had one, and none of 722 messages written by
 //! `codex exec`, subagents or automations did (Codex CLI 0.164 to 0.169.1).
-use super::{Item, Parsed, Role, Rows};
-use crate::chat_history::command;
+use super::{command, Item, Parsed, Role, Rows};
 use serde_json::Value;
 
 fn text(item: &Value) -> String {
@@ -67,26 +66,26 @@ pub(super) fn read<R: std::io::BufRead>(
             }
         };
         // A row that names another session is one a fork copied from its parent.
-        let message = match item["type"].as_str().filter(|_| named) {
-            Some("UserMessage") => {
-                if item["client_id"].as_str().is_some_and(|id| !id.is_empty()) {
-                    Some((Role::Human, text(item)))
-                } else {
-                    parsed.unmarked |= opened_by_person;
-                    Some((Role::Delegated, text(item)))
+        let message =
+            match item["type"].as_str().filter(|_| named) {
+                Some("UserMessage") => {
+                    if item["client_id"].as_str().is_some_and(|id| !id.is_empty()) {
+                        Some((Role::Human, text(item)))
+                    } else {
+                        parsed.unmarked |= opened_by_person;
+                        Some((Role::Delegated, text(item)))
+                    }
                 }
-            }
-            Some("AgentMessage") => Some((Role::Ai, text(item))),
-            Some("CommandExecution") => item["exit_code"]
-                .as_i64()
-                .filter(|code| *code != 0)
-                .and_then(|code| {
-                    let output = item["aggregated_output"].as_str().unwrap_or("");
-                    command::diagnostics(output, Some(code), false)
-                })
-                .map(|evidence| (Role::Check, evidence)),
-            _ => None,
-        };
+                Some("AgentMessage") => Some((Role::Ai, text(item))),
+                Some("CommandExecution") => item["exit_code"]
+                    .as_i64()
+                    .filter(|code| *code != 0)
+                    .map(|code| {
+                        let output = item["aggregated_output"].as_str().unwrap_or("");
+                        (Role::Check, command::diagnostics(output, Some(code)))
+                    }),
+                _ => None,
+            };
         match (message, key) {
             (Some((role, text)), key) => parsed.items.push(Item {
                 key,

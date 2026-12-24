@@ -21,7 +21,7 @@ fn parse(args: &[String]) -> Result<(&str, HashMap<&str, &str>), String> {
         "configure-codex-chats" | "configure-local-chats" => {
             (&["--project", "--enabled"], &[], &[])
         }
-        "scan-codex-chats" | "scan-local-chats" => (&[], &[], &[]),
+        "scan-local-chats" => (&[], &[], &[]),
         "daily" => (
             &["--project"],
             &["--date", "--transcript", "--model"],
@@ -158,14 +158,8 @@ fn perform(
         )?;
         return Ok(serde_json::json!({"outcome":"configured","enabled":enabled}));
     }
-    if matches!(command, "scan-codex-chats" | "scan-local-chats") {
-        if command == "scan-codex-chats" {
-            let report = store.scan_codex_chats(&crate::worker::codex_home()?, true)?;
-            return Ok(
-                serde_json::json!({"outcome":if report.failed>0 {"attention"}else{"scanned"},"report":report}),
-            );
-        }
-        let scan = crate::worker::scan_chats(&store, &dir, true);
+    if command == "scan-local-chats" {
+        let scan = crate::worker::scan_chats(&store, &dir);
         // A part that could not start says why in place of its counts.
         fn part<T: serde::Serialize>(result: &Result<T, String>) -> serde_json::Value {
             match result {
@@ -173,17 +167,8 @@ fn perform(
                 Err(message) => serde_json::json!({"error": message}),
             }
         }
-        // The excerpt scan that could not start at all is the error it was before this
-        // command reported each part: exit code 1, with the other parts' results kept.
-        let outcome = match (&scan.excerpts, scan.needs_attention()) {
-            (Err(_), _) => "error",
-            (_, true) => "attention",
-            _ => "scanned",
-        };
         return Ok(serde_json::json!({
-            "outcome": outcome,
-            "message": scan.excerpts.as_ref().err(),
-            "report": part(&scan.excerpts),
+            "outcome": if scan.needs_attention() { "attention" } else { "scanned" },
             "originals": part(&scan.originals),
             "daily": part(&scan.daily),
             "project": part(&scan.project),

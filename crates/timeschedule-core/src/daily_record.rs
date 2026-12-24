@@ -16,8 +16,7 @@
 //! copy is, a session with a file that cannot be read has no person's message, and a
 //! session with no person's message is an agent run whichever tool wrote it.
 use crate::{
-    chat_history::transcript::line,
-    chat_originals::{group_name, is_link, kept_path},
+    chat_originals::{group_name, is_link, kept_path, rows::line},
     project_records::repo_key,
 };
 use chrono::{DateTime, FixedOffset, NaiveDate, TimeZone};
@@ -32,6 +31,7 @@ use std::{
 
 mod claude;
 mod codex;
+mod command;
 pub mod diary;
 pub mod record;
 

@@ -22,8 +22,7 @@
 //! A row has a `uuid`, and a tool result a `tool_use_id`. A row that is no message of
 //! a person's here still tells against a copy of it that looks like one, so the reader
 //! hands on every `uuid` and every result ID it saw.
-use super::{one_line, plain_lines, without_blank_edges, Item, Parsed, Role, Row, Rows};
-use crate::chat_history::command;
+use super::{command, one_line, plain_lines, without_blank_edges, Item, Parsed, Role, Row, Rows};
 use serde_json::Value;
 use std::collections::HashMap;
 
@@ -291,9 +290,7 @@ impl Reader<'_> {
                             .find_map(|l| l.trim().strip_prefix("Exit code ")?.parse::<i64>().ok())
                     });
                     (failed || code.is_some_and(|c| c != 0))
-                        .then(|| command::diagnostics(&text, code, failed))
-                        .flatten()
-                        .map(|evidence| (Role::Check, evidence, Vec::new()))
+                        .then(|| (Role::Check, command::diagnostics(&text, code), Vec::new()))
                 }
                 _ => None,
             };
