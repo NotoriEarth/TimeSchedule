@@ -106,3 +106,48 @@ fn lines(
     }
     Some(result)
 }
+
+#[cfg(test)]
+mod tests {
+    use super::diagnostics;
+
+    #[test]
+    fn a_failed_command_keeps_its_code_and_three_plain_lines_and_no_secret() {
+        let out = "building\n\
+            fatal: connection refused\n\
+            API_TOKEN=hidden-private-value\n\
+            error: Authorization failed for hidden-private-value\n\
+            error: see https://example.test/hidden-private-value\n\
+            {\"error\": \"hidden-private-value\"}\n\
+            fatal: connection refused\n\
+            127.0.0.1:55432 - no response\n\
+            빌드 실패\n\
+            error: a fourth line";
+        assert_eq!(
+            diagnostics(out, Some(7), false).unwrap(),
+            "종료 코드 7\nfatal: connection refused\n127.0.0.1:55432 - no response\n빌드 실패"
+        );
+        let long = format!("error: {}", "x".repeat(400));
+        assert_eq!(diagnostics(&long, Some(1), false).unwrap(), "종료 코드 1");
+        // The tool said it failed and gave no code.
+        assert_eq!(
+            diagnostics("error: stopped", None, true).unwrap(),
+            "종료 코드 미상\nerror: stopped"
+        );
+    }
+
+    #[test]
+    fn a_command_that_did_not_fail_keeps_only_a_known_status_line() {
+        assert_eq!(diagnostics("true\nerror: none", Some(0), false), None);
+        assert_eq!(
+            diagnostics("engine: stopped (no virtualization)", Some(0), false).unwrap(),
+            "종료 코드 0\nengine: stopped (no virtualization)"
+        );
+        // A whole test report is not copied, only what it says of failures.
+        let tap = "TAP version 13\nok 1 - opens\nnot ok 2 - saves\n# tests 2\n# fail 1";
+        assert_eq!(
+            diagnostics(tap, Some(1), false).unwrap(),
+            "종료 코드 1\nnot ok 2 - saves\n# fail 1"
+        );
+    }
+}
