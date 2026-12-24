@@ -6,8 +6,8 @@ use timeschedule_core::{
     daily_record::{
         day_transcript,
         record::{
-            fingerprint, is_current, schema, summarize, DailyRecord, Decider, Decision, Outcome,
-            Proposer,
+            fingerprint, is_made, schema, summarize, summarize_missing, DailyRecord, Decider,
+            Decision, Outcome, Proposer,
         },
         DayTranscript, Speaker,
     },
@@ -1449,27 +1449,59 @@ fn a_record_put_in_place_while_the_model_answers_is_not_replaced() {
 }
 
 #[test]
-fn a_kept_record_is_current_for_the_same_input_and_not_once_the_dialogue_changes() {
+fn a_day_is_made_by_whichever_model_until_the_dialogue_changes() {
     let v = vault();
     let t = transcript(&v.0);
-    // Nothing kept yet: not current, and looking wrote nothing.
-    assert!(!is_current(&v.0, &t, TERRA, "medium").unwrap());
+    // Nothing kept yet, and looking wrote nothing.
+    assert!(!is_made(&v.0, &t).unwrap());
     assert!(!v.0.join("daily").exists());
     saved(summarize(&v.0, &t, TERRA, "medium", |_, _| reply(answer())).unwrap());
     let before = std::fs::read(v.day()).unwrap();
-    assert!(is_current(&v.0, &t, TERRA, "medium").unwrap());
-    // Another model or effort would ask another question.
-    assert!(!is_current(&v.0, &t, "another-model", "medium").unwrap());
-    assert!(!is_current(&v.0, &t, TERRA, "high").unwrap());
+    assert!(is_made(&v.0, &t).unwrap());
     // The dialogue changed.
     let mut changed = t.clone();
     changed.blocks[0].text.push_str(" (고침)");
-    assert!(!is_current(&v.0, &changed, TERRA, "medium").unwrap());
-    // It agrees with `summarize`: the same input is not asked again.
+    assert!(!is_made(&v.0, &changed).unwrap());
+    // The same input is not asked again.
     let again = summarize(&v.0, &t, TERRA, "medium", |_, _| panic!("asked again"));
     assert!(matches!(again.unwrap(), Outcome::Unchanged { .. }));
     assert_eq!(std::fs::read(v.day()).unwrap(), before);
     assert!(v.usage().len() == 1, "looking made no model call");
+    // Asking another model on purpose makes a new revision, and the day stays made.
+    let (_, other) =
+        saved(summarize(&v.0, &t, "another-model", "medium", |_, _| reply(answer())).unwrap());
+    assert_eq!((other.revision, other.model.as_str()), (2, "another-model"));
+    assert!(is_made(&v.0, &t).unwrap());
+    assert!(!is_made(&v.0, &changed).unwrap());
+    // A job that makes only what is missing leaves it, whichever model it would ask.
+    let left = summarize_missing(&v.0, &t, TERRA, "medium", |_, _| panic!("asked again"));
+    assert!(matches!(
+        left.unwrap(),
+        Outcome::Unchanged { revision: 2, .. }
+    ));
+    let (_, third) =
+        saved(summarize_missing(&v.0, &changed, TERRA, "medium", |_, _| reply(answer())).unwrap());
+    assert_eq!((third.revision, third.model.as_str()), (3, TERRA));
+}
+
+#[test]
+fn a_record_of_another_input_or_without_a_model_does_not_count_as_made() {
+    let v = vault();
+    let t = transcript(&v.0);
+    saved(summarize(&v.0, &t, TERRA, "medium", |_, _| reply(answer())).unwrap());
+    let kept: Value = serde_json::from_slice(&std::fs::read(v.day()).unwrap()).unwrap();
+    let mut older = kept.clone();
+    older["input"]["fingerprint"] = "0123456789abcdef".into();
+    std::fs::write(v.day(), older.to_string()).unwrap();
+    assert!(!is_made(&v.0, &t).unwrap());
+    let mut nameless = kept;
+    nameless.as_object_mut().unwrap().remove("model");
+    std::fs::write(v.day(), nameless.to_string()).unwrap();
+    assert!(!is_made(&v.0, &t).unwrap());
+    // What was said to be missing is made.
+    let (_, record) =
+        saved(summarize_missing(&v.0, &t, TERRA, "medium", |_, _| reply(answer())).unwrap());
+    assert_eq!(record.revision, 2);
 }
 
 #[cfg(windows)]
@@ -1486,7 +1518,7 @@ fn a_record_folder_behind_a_link_is_refused_when_looking_as_when_making() {
         .output()
         .unwrap();
     assert!(made.status.success());
-    assert!(is_current(&v.0, &t, TERRA, "medium").is_err());
+    assert!(is_made(&v.0, &t).is_err());
     assert!(summarize(&v.0, &t, TERRA, "medium", |_, _| panic!("asked")).is_err());
 }
 

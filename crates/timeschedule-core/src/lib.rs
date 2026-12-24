@@ -4,6 +4,7 @@ pub mod chat_originals;
 pub mod daily_record;
 pub mod dates;
 pub mod diary;
+pub mod model_usage;
 pub mod project_meta;
 pub mod project_record;
 pub mod project_records;

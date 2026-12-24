@@ -18,6 +18,7 @@ mod mcp_connection;
 mod mcp_power;
 mod mcp_setup;
 mod mcp_setup_ui;
+mod model_ui;
 mod month_jump;
 #[cfg(all(test, windows))]
 mod native_alpha_tests;

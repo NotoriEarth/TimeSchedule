@@ -79,6 +79,8 @@
 | 화면 모드 | 설정 ‘일반’의 ‘화면 모드’에 있는 ‘어두운 모드’·‘밝은 모드’ 두 버튼(쓰는 쪽이 강조됨), 또는 왼쪽 메뉴 아래의 전환 버튼(바꿀 모드 이름이 보임) | `app.preferences.theme`, `views::theme_choice`, `Message::SetTheme`, `shell::theme_toggle` |
 | 다이어리 저장 위치 | 설정 ‘일반’의 ‘내 컴퓨터에 보관하는 다이어리’ 아래 데이터 저장 경로. 같은 영역에 ‘창 닫기’ 안내와 버전 | `app.data_dir`, `views::settings_general` |
 | 하루 정리 만드는 방식 | 설정 ‘기록과 하루 정리’의 ‘하루 정리 만드는 방식’. ‘버튼으로 만들기’(기본)와 ‘자동으로 만들기’ 중 하나를 고름 | `app.preferences.daily_record`, `views::daily_mode_choice`, `Message::SetDailyMode` |
+| 사용할 모델 | 설정 ‘기록과 하루 정리’의 ‘하루 정리 만드는 방식’ 아래. ‘하루 정리’와 ‘프로젝트 기록’의 모델을 따로 고르는 선택 상자 둘. 기본 모델에는 ‘· 기본’, Codex의 목록에 없는 모델에는 ‘· 목록에 없음’이 붙음. 목록을 처음 읽는 몇 초 동안은 이름만 보임(0.47.0) | `model_ui::model_choice`, `app.preferences.daily_model`·`project_model`, `app.model_ui.models`, `Message::Model(Action::Choose)`, `terra::models` |
+| 모델 사용량 | 바로 아래. ‘이번 달’과 ‘전체 (날짜부터)’의 부른 횟수와 입력·캐시·출력 토큰을 기능과 모델별로 적음. 보기만 함(0.47.0) | `model_ui::usage`, `app.model_ui.usage`, `model_usage::read` |
 | 로컬 일정 MCP 연결 설정 | 설정 ‘AI 연결 (MCP)’의 ‘로컬 일정 MCP’. 서버 상태와 앱별 연결 현황이 보이고, 그 아래 ‘고급’(‘펼치기’·‘접기’) 안에 인증 토큰과 AI 연결 도우미가 있음. ‘고급’은 서버가 켜져 있는데 등록된 AI 앱이 하나도 없을 때도 저절로 펼쳐짐. 직접 접거나 펼치면 그 선택을 따르고, 고급 안에서 무엇이든 시작하면(토큰 재발급, 앱 선택, 미리보기 등) 접을 때까지 펼쳐 둠. 저절로 한 번 펼쳐지면 상태가 바뀌어도 다시 접히지 않음. 연결 현황 줄의 ‘다시 등록’·‘등록 준비’·‘검사’·‘다시 확인’을 누르거나 재발급이 실패하면, 또는 시작할 때 토큰을 새로 바꾸면 접어 두었더라도 펼쳐짐 | `views::settings_mcp`, `app.mcp_advanced`, `mcp_setup_ui::advanced_needed`, `app.mcp_setup`, `mcp_setup_ui::board`, `mcp_setup_ui::token_panel`, `mcp_setup_ui::view` |
 | 위젯 표시·위치 설정 | 설정 ‘바탕화면 위젯’의 ‘표시와 위치’. 연결 상태, 표시·숨기기, 위치 복구·잠금. 위젯 오류는 이 영역에서는 연결 상태 칸에, 다른 영역과 화면에서는 위쪽 알림 줄에 보임 | `views::settings_widget`, `NativeAction`, `shell::view`의 `native_errors` |
 | 위젯 모양 설정 | 같은 영역의 ‘크기와 표시 기간’, ‘글꼴과 간격’, ‘색상과 불투명도’(배경 불투명도 슬라이더와 색상) | `widget_settings::view`, `app.widget_ui`, `app.preferences.widget`, `app.preferences.widget_opacity` |
@@ -107,7 +109,7 @@
 | 프로젝트 기록 만들기 영역 | [project_record_ui.rs](../apps/timeschedule-native/src/project_record_ui.rs) |
 | 기록 보관함, 기록 카드, 날짜 제목 | [views/records.rs](../apps/timeschedule-native/src/views/records.rs) |
 | 날짜 미정, 노트, 검색 결과 | [views/lists.rs](../apps/timeschedule-native/src/views/lists.rs) |
-| 설정 화면 | [views/settings.rs](../apps/timeschedule-native/src/views/settings.rs), 위젯 모양은 [widget_settings.rs](../apps/timeschedule-native/src/widget_settings.rs), AI 연결은 [mcp_setup_ui.rs](../apps/timeschedule-native/src/mcp_setup_ui.rs) |
+| 설정 화면 | [views/settings.rs](../apps/timeschedule-native/src/views/settings.rs), 위젯 모양은 [widget_settings.rs](../apps/timeschedule-native/src/widget_settings.rs), 사용할 모델과 모델 사용량은 [model_ui.rs](../apps/timeschedule-native/src/model_ui.rs), AI 연결은 [mcp_setup_ui.rs](../apps/timeschedule-native/src/mcp_setup_ui.rs) |
 | 추가·수정 편집기 | [views/editor.rs](../apps/timeschedule-native/src/views/editor.rs) |
 | 화면 위쪽 버튼 줄, 창과 팝업을 띄우는 순서 | [views.rs](../apps/timeschedule-native/src/views.rs) |
 | 빠른 일정 창 / 연·월 이동 창 / 카테고리 관리 / 달력 안 항목·상세·묶음 | [quick_editor.rs](../apps/timeschedule-native/src/quick_editor.rs) / [month_jump.rs](../apps/timeschedule-native/src/month_jump.rs) / [category_ui.rs](../apps/timeschedule-native/src/category_ui.rs) / [calendar_ui.rs](../apps/timeschedule-native/src/calendar_ui.rs) |
