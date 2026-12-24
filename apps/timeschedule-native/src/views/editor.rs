@@ -235,7 +235,7 @@ pub(crate) fn editor_view(app: &App) -> Element<'_, Message> {
     if form.id.is_some() && !e.saving {
         fields = fields.push(space().height(6)).push(row![
             space().width(Length::Fill),
-            button(text(format!("이 {} 삭제", form.kind.label())).size(size::NOTE))
+            button(text(format!("이 {} 삭제", form.kind.label())).size(size::SMALL_CONTROL))
                 .style(button::danger)
                 .on_press(Message::Delete)
         ]);

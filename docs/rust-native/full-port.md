@@ -38,10 +38,10 @@
 | 경로 | 책임 |
 |---|---|
 | `apps/timeschedule-native/src/app.rs` | 화면/창 수명, 비동기 응답, 저장·닫기·종료 상태 |
-| `apps/timeschedule-native/src/views.rs` | 월간·주간·프로젝트·검색·편집기·위젯 |
+| `apps/timeschedule-native/src/shell.rs`, `views.rs`, `views/` | 창의 틀과 월간, 화면별 파일([여는 파일 표](../ui-names.md)) |
 | `apps/timeschedule-native/src/editor.rs`, `frozen.rs` | 편집 이력·조합 보호, 팝업 뒤 편집 위젯 상태 유지 |
 | `apps/timeschedule-native/src/worker.rs` | SQLite/Git 작업과 데이터 전달 |
-| `crates/timeschedule-core` | 저장·검색·Git·날짜·근거 초안 |
+| `crates/timeschedule-core` | 저장·검색·Git·날짜·하루 정리·프로젝트 기록 |
 | `crates/timeschedule-desktop` | 소유 HWND 검증, Explorer 연결, 위치·투명도·트레이·설정·잠금 |
 | `src-tauri/src/{storage,diary,desktop}.rs` | 기존 앱과 공통 코어 사이의 어댑터 |
 

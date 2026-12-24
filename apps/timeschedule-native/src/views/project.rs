@@ -35,8 +35,12 @@ pub(crate) fn projects(app: &App) -> Element<'_, Message> {
         .push(project_tabs(app, shown));
     match app.project_tab {
         ProjectTab::Records => {
-            // As on the info rows, the capture state is the latest read's only.
-            if fresh && app.snapshot.chat_capture_project.as_ref() == Some(&p.id) {
+            // The capture state is the latest read's only, as on the info rows. While the
+            // same project is read again the last one stands: the panel would go and come
+            // back otherwise, and move the records under it.
+            let reading_again = shown && app.loading;
+            if (fresh || reading_again) && app.snapshot.chat_capture_project.as_ref() == Some(&p.id)
+            {
                 c = c.push(paper(past_days_panel(app, &p.id)));
             }
             c = record_list(app, c);
@@ -282,7 +286,8 @@ pub(crate) fn completed_label(day: &str) -> String {
 }
 
 /// The tabs under a project's info rows, the open one highlighted. The count comes
-/// only from rows read for this project. A running job shows here, on every tab.
+/// only from rows read for this project. ‘작업 중…’ shows here while the app is busy,
+/// not while a project record or daily records are made.
 fn project_tabs<'a>(app: &'a App, known: bool) -> Element<'a, Message> {
     let records = if !known {
         "기록".to_owned()
@@ -392,7 +397,7 @@ pub(crate) fn past_days_question(days: &[NaiveDate]) -> String {
     )
 }
 
-/// The label of the picker entry that shows every project's records.
+/// The label of the picker entry that shows a card for every project.
 pub(crate) const ALL_PROJECTS: &str = "모든 프로젝트";
 
 #[derive(Debug, Clone, PartialEq, Eq)]

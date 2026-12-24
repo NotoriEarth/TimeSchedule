@@ -844,7 +844,7 @@ mod tests {
         migrate_to(&mut c, 9).unwrap();
         c.execute_batch(
             "INSERT INTO projects VALUES('p','앱','','','2026-11-19T00:00:00Z');
-             INSERT INTO portfolio_answers VALUES('p','');
+             INSERT INTO portfolio_answers VALUES('p','서버를 맡았다');
              INSERT INTO portfolio_editions(project_id,revision,folder,markdown,evidence,published)
              VALUES('p',3,'f','편집한 문장','근거',1);",
         )
@@ -881,7 +881,12 @@ mod tests {
         let answer: String = c
             .query_row("SELECT answer FROM portfolio_answers", [], |r| r.get(0))
             .unwrap();
-        assert_eq!(answer, "");
+        assert_eq!(answer, "서버를 맡았다");
+        // The view that no code reads any more still answers.
+        let experiences: i64 = c
+            .query_row("SELECT COUNT(*) FROM project_experiences", [], |r| r.get(0))
+            .unwrap();
+        assert_eq!(experiences, 0);
     }
 
     #[test]

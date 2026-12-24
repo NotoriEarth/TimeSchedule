@@ -295,7 +295,7 @@ fn line<'a>(value: String, size: f32, tone: Option<Tone>) -> Element<'a, Message
 pub fn server_line(status: &str, running: bool) -> Element<'_, Message> {
     let tone: Tone = if running { |c| c.green } else { |c| c.danger };
     row![
-        text("●").size(size::BODY).style(toned(tone)),
+        text("●").size(size::MCP_DOT).style(toned(tone)),
         text(if status.is_empty() { "꺼짐" } else { status }).size(size::CONTROL)
     ]
     .spacing(8)
@@ -341,7 +341,7 @@ pub fn board<'a>(
     let mut rows = column![row![
         crate::views::subtitle("연결 상태"),
         iced::widget::space().width(Length::Fill),
-        button(text("새로 고침").size(size::NOTE))
+        button(text("새로 고침").size(size::SMALL_CONTROL))
             .padding([5, 10])
             .style(crate::theme::secondary)
             .on_press_maybe(
@@ -414,14 +414,14 @@ pub fn board<'a>(
         let (action_label, message) = action;
         rows = rows.push(
             row![
-                text("●").size(size::BODY).style(toned(tone)),
+                text("●").size(size::MCP_DOT).style(toned(tone)),
                 iced::widget::container(line(app.label().into(), size::BODY, Some(|c| c.text)))
                     .width(190),
                 iced::widget::container(line(label.into(), size::CONTROL, Some(tone))).width(100),
                 line(detail, size::NOTE, None),
                 button(
                     text(action_label)
-                        .size(size::NOTE)
+                        .size(size::SMALL_CONTROL)
                         .width(Length::Fill)
                         .center()
                 )
@@ -498,7 +498,7 @@ pub fn token_panel(state: &State) -> Element<'_, Message> {
         ),
     };
     let small = |label: &'static str, message: Option<Action>| {
-        button(text(label).size(size::NOTE))
+        button(text(label).size(size::SMALL_CONTROL))
             .padding([5, 10])
             .style(crate::theme::secondary)
             .on_press_maybe(message.map(Message::McpSetup))

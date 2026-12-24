@@ -80,14 +80,25 @@ impl Fixture {
     }
 
     fn entry(&self, date: &str, title: &str, body: &str, source_ref: Option<&str>) -> String {
+        self.entry_of("development", date, title, body, source_ref)
+    }
+
+    fn entry_of(
+        &self,
+        kind: &str,
+        date: &str,
+        title: &str,
+        body: &str,
+        source_ref: Option<&str>,
+    ) -> String {
         let id = uuid::Uuid::new_v4().to_string();
         self.store
             .connection()
             .unwrap()
             .execute(
                 "INSERT INTO diary_entries(id,project_id,date,kind,title,body,source_ref,source_body,updated_at)
-                 VALUES(?1,?2,?3,'development',?4,?5,?6,?5,'2026-11-20T00:00:00Z')",
-                rusqlite::params![id, self.project, date, title, body, source_ref],
+                 VALUES(?1,?2,?3,?7,?4,?5,?6,?5,'2026-11-20T00:00:00Z')",
+                rusqlite::params![id, self.project, date, title, body, source_ref, kind],
             )
             .unwrap();
         id
@@ -130,13 +141,15 @@ fn the_bundle_holds_the_project_daily_records_in_order_and_its_records_without_c
     let manual = f.entry("2026-11-19", "손", "직접 쓴 본문", None);
     // Experiences confirmed before 0.45.0. No code writes these prefixes any more, and
     // the records that have them stay part of the bundle.
-    let experience = f.entry(
+    let experience = f.entry_of(
+        "design",
         "2026-11-20",
         "경험",
         "확인한 경험 본문",
         Some("chat-experience:p:c:design"),
     );
-    let reviewed = f.entry(
+    let reviewed = f.entry_of(
+        "troubleshooting",
         "2026-11-18",
         "검토",
         "검토한 경험 본문",

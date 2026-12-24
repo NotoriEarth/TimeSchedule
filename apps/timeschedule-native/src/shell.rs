@@ -27,7 +27,7 @@ pub fn theme_toggle(app: &App) -> Element<'_, Message> {
                 AppTheme::Midnight => "밝은 모드",
                 AppTheme::Porcelain => "어두운 모드",
             })
-            .size(size::NOTE)
+            .size(size::SMALL_CONTROL)
         ]
         .spacing(9)
         .align_y(Alignment::Center),
@@ -73,7 +73,7 @@ pub fn view(app: &App) -> Element<'_, Message> {
     ] {
         navigation = navigation.push(
             button(
-                row![icon(glyph), text(label).size(size::BODY)]
+                row![icon(glyph), text(label).size(size::MENU)]
                     .spacing(12)
                     .align_y(Alignment::Center),
             )
@@ -104,7 +104,7 @@ pub fn view(app: &App) -> Element<'_, Message> {
             button(
                 row![
                     text("•").color(p.accent),
-                    text(views::preview(&project.title, 13)).size(size::NOTE)
+                    text(views::preview(&project.title, 13)).size(size::SMALL_CONTROL)
                 ]
                 .spacing(9),
             )
@@ -190,7 +190,7 @@ pub fn view(app: &App) -> Element<'_, Message> {
     let search = text_input("일정, 프로젝트, 기록 검색", &app.search)
         .on_input(|s| Message::Search(s.chars().take(200).collect()))
         .width(220)
-        .size(size::NOTE)
+        .size(size::SEARCH)
         .padding(9);
     // ‘오늘’ moves the calendars only, so only the calendars show it.
     let mut heading_row = row![heading, space().width(Length::Fill)]
@@ -219,7 +219,7 @@ pub fn view(app: &App) -> Element<'_, Message> {
             control("‹", Message::Month(-1)),
             control("›", Message::Month(1)),
             space().width(Length::Fill),
-            button(text("월간").size(size::NOTE))
+            button(text("월간").size(size::SMALL_CONTROL))
                 .padding([7, 10])
                 .style(theme::navigation)
                 .on_press(Message::Navigate(Page::Month)),

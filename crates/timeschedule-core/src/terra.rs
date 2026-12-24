@@ -44,7 +44,7 @@ pub struct Call<'a> {
     /// `model_reasoning_effort`: `low`, `medium` or `high`.
     pub effort: &'a str,
     /// A JSON Schema the answer must follow (`--output-schema`).
-    pub schema: Option<&'a serde_json::Value>,
+    pub schema: &'a serde_json::Value,
     /// Bounds the whole call: the CLI, and the wait for its pipes after it ends.
     pub timeout: Duration,
     /// Bytes of answer accepted.
@@ -215,11 +215,9 @@ fn exec(
             "--disable",
             "multi_agent",
         ]);
-        if let Some(schema) = call.schema {
-            let path = dir.join("schema.json");
-            fs::write(&path, schema.to_string()).map_err(|e| e.to_string())?;
-            cmd.arg("--output-schema").arg(path);
-        }
+        let schema = dir.join("schema.json");
+        fs::write(&schema, call.schema.to_string()).map_err(|e| e.to_string())?;
+        cmd.arg("--output-schema").arg(schema);
         cmd.arg("--output-last-message").arg(&answer).arg("-");
         drive(cmd, prompt, call.model, call.timeout, seen, sent)?;
         read_answer(&answer, call.answer_limit)

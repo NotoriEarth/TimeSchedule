@@ -789,7 +789,7 @@ pub fn timeline_tail<'a>(timeline: &EntryTimeline) -> Option<Element<'a, Message
     }
     if let Some(work_id) = &timeline.work_id {
         list = list.push(
-            button(text("원본 열기").size(size::NOTE))
+            button(text("원본 열기").size(size::SMALL_CONTROL))
                 .padding([2, 6])
                 .style(theme::text_button)
                 .on_press(Message::OpenOriginal(work_id.clone())),
@@ -816,30 +816,30 @@ pub fn group_view(app: &App) -> Element<'_, Message> {
         let (preview, cut) = card_fold(entry, timeline);
         let body = if entry.body.trim().is_empty() {
             text("내용이 없습니다.")
-                .size(size::CONTROL)
+                .size(size::RECORD_BODY)
                 .style(theme::muted)
         } else if unfolded {
-            text(entry.body.trim()).size(size::CONTROL)
+            text(entry.body.trim()).size(size::RECORD_BODY)
         } else {
-            text(preview).size(size::CONTROL)
+            text(preview).size(size::RECORD_BODY)
         };
         let mut controls = row![].spacing(8).align_y(iced::Alignment::Center);
         if cut {
             controls = controls.push(
-                button(text(if unfolded { "접기" } else { "전체 보기" }).size(size::NOTE))
+                button(text(if unfolded { "접기" } else { "전체 보기" }).size(size::SMALL_CONTROL))
                     .style(theme::text_button)
                     .on_press(message(Action::ToggleCard(entry.id.clone()))),
             );
         }
         if !entry.source_url.is_empty() {
             controls = controls.push(
-                button(text("출처 열기").size(size::NOTE))
+                button(text("출처 열기").size(size::SMALL_CONTROL))
                     .style(theme::text_button)
                     .on_press(Message::Source(entry.source_url.clone())),
             );
         }
         controls = controls.push(space().width(Length::Fill)).push(
-            button(text("수정").size(size::NOTE))
+            button(text("수정").size(size::SMALL_CONTROL))
                 .on_press_maybe(enabled.then(|| message(Action::EditCard(entry.id.clone())))),
         );
         // Reading order: title, start (or source/typed time), the record,

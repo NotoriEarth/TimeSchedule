@@ -5471,7 +5471,7 @@ fn the_past_days_are_asked_for_on_top_of_the_records_tab_while_the_capture_is_on
             .find(|(s, _)| s == label)
             .map(|(_, bounds)| bounds)
     };
-    // With the capture off there is no past conversation to make records of.
+    // With the capture off the panel is not shown.
     run_message(&mut app, Message::Project(Some(project.clone())));
     assert!(at(&app, "+ 첫 기록").is_some());
     assert!(at(&app, "지난 대화 정리").is_none());
@@ -5483,6 +5483,21 @@ fn the_past_days_are_asked_for_on_top_of_the_records_tab_while_the_capture_is_on
         click_text(crate::views::projects(&app), size, button).as_slice(),
         [Message::CheckPastDays(id)] if *id == project
     ));
+    // Reading the same project again (after a save, or the hourly capture) keeps the
+    // panel, so the records under it do not move.
+    let record_y = at(&app, "+ 첫 기록").unwrap().y;
+    let _ = app.update(Message::Load);
+    assert!(app.loading);
+    assert_eq!(at(&app, "+ 첫 기록").unwrap().y, record_y);
+    assert!(at(&app, "지난 대화 정리").is_some());
+    // A failed read leaves the capture state unknown.
+    let _ = app.update(Message::Loaded(
+        app.view_generation,
+        Err("읽기 실패".into()),
+    ));
+    assert!(at(&app, "지난 대화 정리").is_none());
+    run_message(&mut app, Message::Load);
+    assert!(at(&app, "지난 대화 정리").is_some());
     let _ = app.update(Message::ProjectTab(ProjectTab::Portfolio));
     assert!(at(&app, "지난 대화 정리").is_none());
 }

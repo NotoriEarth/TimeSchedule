@@ -152,7 +152,11 @@ fn content(app: &App, width: f32) -> iced::widget::Column<'_, Message> {
     let font = a.font;
     let background_alpha = f32::from(app.preferences.widget_opacity) / 100.0;
     let today = Local::now().date_naive();
-    let heading_size = if width < 420.0 { 20 } else { 24 };
+    let heading_size = if width < 420.0 {
+        size::WIDGET_HEADING_NARROW
+    } else {
+        size::WIDGET_HEADING
+    };
     let heading = column![
         text(today_summary(today, &app.snapshot.today))
             .size(size::WIDGET_LABEL)

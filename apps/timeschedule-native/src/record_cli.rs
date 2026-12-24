@@ -520,7 +520,7 @@ pub(crate) fn summarize_day(
                 &terra::Call {
                     model,
                     effort: DAILY_EFFORT,
-                    schema: Some(schema),
+                    schema,
                     timeout: std::time::Duration::from_secs(600),
                     answer_limit: 1 << 20,
                 },

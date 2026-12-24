@@ -65,7 +65,11 @@ fn main() {
     }
     if let Err(error) = iced::daemon(App::boot, App::update, App::view)
         .title(App::title)
-        .default_font(Font::with_name("Malgun Gothic"))
+        .settings(iced::Settings {
+            default_font: Font::with_name("Malgun Gothic"),
+            default_text_size: crate::theme::size::DEFAULT.into(),
+            ..Default::default()
+        })
         .theme(App::theme)
         .style(|_, theme| iced::theme::Style {
             background_color: iced::Color::TRANSPARENT,

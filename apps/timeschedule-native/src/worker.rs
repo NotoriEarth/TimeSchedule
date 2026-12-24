@@ -1008,10 +1008,6 @@ mod tests {
         note.title = "메모".into();
         note.body = "본문은 지연 읽기".into();
         note.save(&store).unwrap();
-        let mut task = Form::new(Kind::Task, "2026-10-29".into(), None);
-        task.title = "주간 할 일".into();
-        task.completed = true;
-        task.save(&store).unwrap();
         let snapshot = snapshot(&store, &scope()).unwrap();
         assert!(snapshot
             .days

@@ -362,13 +362,13 @@ pub fn view(app: &App) -> Element<'_, Message> {
                 } else {
                     "날짜 직접 입력"
                 })
-                .size(size::NOTE)
+                .size(size::SMALL_CONTROL)
             )
             .padding([5, 6])
             .style(theme::text_button)
             .on_press(msg(JumpMessage::ToggleDate)),
             space().width(Length::Fill),
-            button(text("취소").size(size::NOTE))
+            button(text("취소").size(size::SMALL_CONTROL))
                 .padding([5, 10])
                 .style(theme::text_button)
                 .on_press(msg(JumpMessage::Cancel))

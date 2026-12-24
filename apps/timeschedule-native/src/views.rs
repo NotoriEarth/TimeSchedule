@@ -1,4 +1,5 @@
-//! The diary window's screens, one file each under `views/`. This file picks what a
+//! The diary window's screens, in files under `views/` (the three short lists, 날짜
+//! 미정, 노트 and 검색 결과, share `lists.rs`). This file picks what a
 //! window shows and draws each screen's toolbar; the frame around it is `shell.rs`.
 use crate::app::{App, Message, Page};
 use crate::editor::{Confirmation, Kind};

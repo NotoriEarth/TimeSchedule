@@ -68,7 +68,7 @@ pub(crate) fn entry_card<'a>(app: &'a App, entry: &'a EntrySummary) -> Element<'
             // commits and the original.
             c = c
                 .push(crate::calendar_ui::reference_view(&full.date, timeline_ref))
-                .push(text(&full.body).size(size::CONTROL));
+                .push(text(&full.body).size(size::RECORD_BODY));
             if let Some(tail) = loaded.and_then(crate::calendar_ui::timeline_tail) {
                 c = c.push(tail);
             }

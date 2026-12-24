@@ -122,7 +122,7 @@ impl Picker {
             };
             for (label, direction) in labels.into_iter().zip([-1, 1]) {
                 header = header.push(
-                    button(text(label).size(size::NOTE))
+                    button(text(label).size(size::SMALL_CONTROL))
                         .padding([4, 6])
                         .style(theme::secondary)
                         .on_press_maybe(

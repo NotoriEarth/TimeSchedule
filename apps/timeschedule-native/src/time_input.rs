@@ -62,7 +62,7 @@ fn input<'a>(
         .icon(text_input::Icon {
             font: Renderer::ICON_FONT,
             code_point: Renderer::ARROW_DOWN_ICON,
-            size: Some(10.into()),
+            size: Some(size::INPUT_ARROW.into()),
             spacing: 6.0,
             side: text_input::Side::Right,
         })
