@@ -833,94 +833,6 @@ fn run_task(app: &mut App, task: Task<Message>) {
 }
 
 #[test]
-fn project_panel_receives_experiences_and_exports_markdown_from_its_buttons() {
-    use crate::record_inbox::{
-        self,
-        tests::{sample, TestDir},
-    };
-    let dir = TestDir::new();
-    let mut app = fixture();
-    app.portfolio_writer = |prompt| {
-        let input: serde_json::Value =
-            serde_json::from_str(prompt.lines().last().unwrap()).unwrap();
-        let sections: Vec<_> = input["experiences"]
-            .as_array()
-            .unwrap()
-            .iter()
-            .map(|e| serde_json::json!({"id":e["id"],"paragraphs":["원인과 검증 범위"]}))
-            .collect();
-        Ok(serde_json::to_string(&sections).unwrap())
-    };
-    app.data_dir = dir.0.clone();
-    let store = app.store.clone().unwrap();
-    let fix = sample();
-    let mut design = sample();
-    design.kind = "design".into();
-    design.work_id = uuid::Uuid::new_v4().to_string();
-    design.title = "보관 방식 설계".into();
-    for record in [&design, &fix, &fix] {
-        record_inbox::enqueue(&dir.0, record).unwrap();
-    }
-    assert_eq!(record_inbox::drain(&dir.0, &store).unwrap().saved, 2);
-    let project = store.list_projects().unwrap().remove(0).id;
-    run_message(&mut app, Message::Project(Some(project.clone())));
-    app.project_tab = crate::app::ProjectTab::Portfolio;
-    let click = |app: &mut App, label: &str| {
-        let size = Size::new(930., 820.);
-        let target = calendar_text_bounds(crate::views::projects(app), size)
-            .into_iter()
-            .find(|(s, _)| s == label)
-            .expect("project control must be visible")
-            .1;
-        let messages = click_text(crate::views::projects(app), size, target);
-        assert!(!messages.is_empty(), "missing click for {label}");
-        for message in messages {
-            run_message(app, message);
-        }
-    };
-    click(&mut app, "개인 기여 보류");
-    assert_eq!(
-        app.snapshot.portfolio.as_ref().unwrap().answer.as_deref(),
-        Some("")
-    );
-    // An earlier edition exists; the UI must report the edition actually exported.
-    store.export_portfolio(&project, &dir.0).unwrap();
-    click(&mut app, "백엔드 포트폴리오 · Markdown 생성");
-    let panel_has = |app: &App, label: &str| {
-        calendar_text_bounds(
-            crate::portfolio_ui::panel(app, app.snapshot.portfolio.as_ref().unwrap()),
-            Size::new(930., 820.),
-        )
-        .iter()
-        .any(|(s, _)| s == label)
-    };
-    assert!(panel_has(&app, "새 v2 생성 완료"));
-    let state = app.snapshot.portfolio.as_ref().unwrap();
-    assert_eq!(state.experiences, 2);
-    let file = dir.0.join(state.last_file.as_ref().unwrap());
-    let markdown = std::fs::read_to_string(&file).unwrap();
-    assert!(markdown.contains("보관 방식 설계") && markdown.contains("원인과 검증 범위"));
-    assert!(file.with_file_name("evidence.md").is_file());
-    std::fs::write(&file, "지원자가 수정한 내용").unwrap();
-    app.loading = true; // Same-project background refresh, with the previous snapshot still visible.
-    click(&mut app, "백엔드 포트폴리오 · Markdown 생성");
-    assert!(panel_has(&app, "기존 v2 재사용 완료"));
-    assert_eq!(
-        std::fs::read_to_string(&file).unwrap(),
-        "지원자가 수정한 내용"
-    );
-    std::fs::remove_file(file.with_file_name("evidence.md")).unwrap();
-    click(&mut app, "백엔드 포트폴리오 · Markdown 생성");
-    assert!(app
-        .portfolio_feedback
-        .as_ref()
-        .unwrap()
-        .1
-        .starts_with("Markdown 생성 실패"));
-    assert!(!panel_has(&app, "기존 v2 재사용 완료"));
-}
-
-#[test]
 fn calendar_routes_create_edit_move_complete_and_delete_the_same_source() {
     use crate::calendar_ui::{message, Action};
     use timeschedule_core::calendar::CalendarSource;
@@ -4427,78 +4339,6 @@ fn only_a_hand_written_record_offers_a_typed_time() {
 }
 
 #[test]
-fn project_chat_review_requires_checked_candidates_and_preserves_them_on_reread() {
-    use crate::chat_review_ui::Action;
-    use serde_json::json;
-    use timeschedule_core::{chat_experiences::Kind as ExperienceKind, diary::ProjectInput};
-    let dir = crate::record_inbox::tests::TestDir::new();
-    let mut app = fixture();
-    let store = app.store.clone().unwrap();
-    let project = store
-        .save_project(ProjectInput {
-            id: None,
-            title: "검토 대상".into(),
-            description: String::new(),
-            repo_path: dir.0.to_string_lossy().into_owned(),
-        })
-        .unwrap()
-        .id;
-    store.set_chat_capture(&project, true).unwrap();
-    let session = uuid::Uuid::new_v4().to_string();
-    let folder = dir.0.join("sessions/2026/11/19");
-    std::fs::create_dir_all(&folder).unwrap();
-    let mut lines=vec![json!({"type":"session_meta","payload":{"id":session,"cwd":dir.0,"originator":"Codex Desktop","timestamp":"2026-11-19T10:00:00Z"}}).to_string()];
-    for (id, role, body) in [
-        ("request", "UserMessage", "설계 이유를 설명해줘."),
-        (
-            "answer",
-            "AgentMessage",
-            "환경이 다르기 때문에 같은 설정을 공유합니다.",
-        ),
-    ] {
-        lines.push(json!({"type":"event_msg","payload":{"type":"item_completed","thread_id":session,"item":{"type":role,"id":id,"content":[{"text":body}]}}}).to_string());
-    }
-    std::fs::write(
-        folder.join(format!("rollout-example-{session}.jsonl")),
-        lines.join("\n") + "\n",
-    )
-    .unwrap();
-    assert_eq!(store.scan_codex_chats(&dir.0, true).unwrap().saved, 1);
-    run_message(&mut app, Message::Project(Some(project.clone())));
-    let choice = app.snapshot.reviewable_chats[0].clone();
-    for _ in 0..2 {
-        run_message(
-            &mut app,
-            Message::ChatReview(Action::Read(
-                project.clone(),
-                store.review_chat_with_inference(&project, &choice.id, |_| {
-                    Ok(json!({
-                        "design": {"title": "설정 공유", "problem": 1, "reason": 2,
-                                   "solution": 2, "test": 0, "limit": 0},
-                        "troubleshooting": null
-                    })
-                    .to_string())
-                }),
-            )),
-        );
-        let labels = calendar_texts(
-            crate::chat_review_ui::panel(&app, &project),
-            Size::new(800., 800.),
-        );
-        assert!(labels.iter().any(|l| l == "확인한 후보만 이력에 저장"));
-        let before = store.portfolio_panel(&project).unwrap().experiences;
-        run_message(&mut app, Message::ChatReview(Action::Save));
-        assert_eq!(store.portfolio_panel(&project).unwrap().experiences, before);
-        run_message(
-            &mut app,
-            Message::ChatReview(Action::Check(ExperienceKind::Design, true)),
-        );
-        run_message(&mut app, Message::ChatReview(Action::Save));
-        assert_eq!(store.portfolio_panel(&project).unwrap().experiences, 1);
-    }
-}
-
-#[test]
 #[ignore = "manual previews of the past-days area and the project editor's folder row"]
 fn render_past_days_previews() {
     use timeschedule_core::diary::ProjectInput;
@@ -4519,8 +4359,6 @@ fn render_past_days_previews() {
     // The capture is on for an empty folder: no session is read.
     store.set_chat_capture(&project, true).unwrap();
     run_message(&mut app, Message::Project(Some(project.clone())));
-    // The past-days panel sits in the review tab.
-    let _ = app.update(Message::ProjectTab(crate::app::ProjectTab::Review));
     let days: Vec<NaiveDate> = [20, 22, 23, 24]
         .iter()
         .map(|d| NaiveDate::from_ymd_opt(2026, 11, *d).unwrap())
@@ -4790,55 +4628,6 @@ fn a_project_date_heading_names_the_weekday_and_drops_this_year() {
     assert_eq!(date_heading("2026-11-24", 2026), "11월 24일 (화)");
     assert_eq!(date_heading("2025-11-24", 2026), "2025년 11월 24일 (월)");
     assert_eq!(date_heading("날짜 없음", 2026), "날짜 없음");
-}
-
-#[test]
-fn a_busy_project_keeps_its_draft_buttons_in_place() {
-    let mut app = calendar_record_fixture();
-    let project = app.snapshot.projects[0].id.clone();
-    run_message(&mut app, Message::Project(Some(project)));
-    let size = Size::new(900., 1400.);
-    // 근거 요약 sits in the records tab, 자료 발췌 초안 in the portfolio tab.
-    let press = |app: &mut App, label: &str| {
-        app.project_tab = if label == "근거 요약" {
-            crate::app::ProjectTab::Records
-        } else {
-            crate::app::ProjectTab::Portfolio
-        };
-        let target = calendar_text_bounds(crate::views::projects(app), size)
-            .into_iter()
-            .find(|(s, _)| s == label)
-            .unwrap_or_else(|| panic!("{label} is on screen"))
-            .1;
-        click_text(crate::views::projects(app), size, target)
-    };
-    assert!(matches!(
-        press(&mut app, "근거 요약").as_slice(),
-        [Message::Draft(false)]
-    ));
-    assert!(matches!(
-        press(&mut app, "자료 발췌 초안").as_slice(),
-        [Message::Draft(true)]
-    ));
-    app.project_tab = crate::app::ProjectTab::Records;
-    app.busy = true;
-    let labels = calendar_texts(crate::views::projects(&app), size);
-    assert!(labels.iter().any(|s| s == "작업 중…"), "{labels:?}");
-    for label in ["근거 요약", "자료 발췌 초안"] {
-        assert!(
-            press(&mut app, label).is_empty(),
-            "{label} is pressable while busy"
-        );
-    }
-    // A draft finished during a refresh cannot open its editor, so a refresh blocks too.
-    app.busy = false;
-    app.loading = true;
-    for label in ["근거 요약", "자료 발췌 초안"] {
-        assert!(
-            press(&mut app, label).is_empty(),
-            "{label} is pressable while loading"
-        );
-    }
 }
 
 #[test]
@@ -5602,18 +5391,11 @@ fn a_project_shows_one_tab_at_a_time_and_opens_on_its_records() {
     run_message(&mut app, Message::Project(Some(project.clone())));
     let size = Size::new(1160., 1600.);
     let labels = |app: &App| calendar_texts(crate::views::projects(app), size);
-    // The records tab: its counts, the summary button and the records themselves.
+    // The records tab: its count and the records themselves.
     let shown = labels(&app);
-    for label in [
-        "기록 · 1",
-        "경험 검토 · 0",
-        "포트폴리오",
-        "근거 요약",
-        "+ 연동기록",
-    ] {
+    for label in ["기록 · 1", "포트폴리오", "+ 연동기록"] {
         assert!(shown.iter().any(|s| s == label), "{label}: {shown:?}");
     }
-    assert!(!shown.iter().any(|s| s == "자료 발췌 초안"), "{shown:?}");
     let target = calendar_text_bounds(crate::views::projects(&app), size)
         .into_iter()
         .find(|(s, _)| s == "포트폴리오")
@@ -5623,26 +5405,17 @@ fn a_project_shows_one_tab_at_a_time_and_opens_on_its_records() {
         click_text(crate::views::projects(&app), size, target).as_slice(),
         [Message::ProjectTab(ProjectTab::Portfolio)]
     ));
-    // The portfolio tab: its draft button, no records.
+    // The portfolio tab: the project record, no diary records.
     let _ = app.update(Message::ProjectTab(ProjectTab::Portfolio));
     let shown = labels(&app);
-    assert!(shown.iter().any(|s| s == "자료 발췌 초안"), "{shown:?}");
     assert!(
-        !shown.iter().any(|s| s == "+ 연동기록" || s == "근거 요약"),
+        shown.iter().any(|s| s.contains("프로젝트 기록을 만들 수")),
         "{shown:?}"
     );
-    // The review tab says how to get chats when capture is off.
-    let _ = app.update(Message::ProjectTab(ProjectTab::Review));
-    let shown = labels(&app);
-    assert!(
-        shown
-            .iter()
-            .any(|s| s == crate::views::NO_CAPTURE_FOR_REVIEW),
-        "{shown:?}"
-    );
+    assert!(!shown.iter().any(|s| s == "+ 연동기록"), "{shown:?}");
     // The same project keeps its tab; another project opens on its records.
     run_message(&mut app, Message::Project(Some(project)));
-    assert_eq!(app.project_tab, ProjectTab::Review);
+    assert_eq!(app.project_tab, ProjectTab::Portfolio);
     let other = store
         .save_project(timeschedule_core::diary::ProjectInput {
             id: None,
@@ -5653,6 +5426,47 @@ fn a_project_shows_one_tab_at_a_time_and_opens_on_its_records() {
         .unwrap();
     run_message(&mut app, Message::Project(Some(other.id)));
     assert_eq!(app.project_tab, ProjectTab::Records);
+}
+
+#[test]
+fn the_past_days_are_asked_for_on_top_of_the_records_tab_while_the_capture_is_on() {
+    use crate::app::ProjectTab;
+    let mut app = calendar_record_fixture();
+    let store = app.store.clone().unwrap();
+    let folder = crate::record_inbox::tests::TestDir::new();
+    let project = store
+        .save_project(timeschedule_core::diary::ProjectInput {
+            id: None,
+            title: "수집".into(),
+            description: String::new(),
+            repo_path: folder.0.to_string_lossy().into_owned(),
+        })
+        .unwrap()
+        .id;
+    let mut record = Form::new(Kind::Entry, app.selected.to_string(), Some(project.clone()));
+    record.title = "첫 기록".into();
+    record.save(&store).unwrap();
+    let size = Size::new(1160., 1600.);
+    let at = |app: &App, label: &str| {
+        calendar_text_bounds(crate::views::projects(app), size)
+            .into_iter()
+            .find(|(s, _)| s == label)
+            .map(|(_, bounds)| bounds)
+    };
+    // With the capture off there is no past conversation to make records of.
+    run_message(&mut app, Message::Project(Some(project.clone())));
+    assert!(at(&app, "+ 첫 기록").is_some());
+    assert!(at(&app, "지난 대화 정리").is_none());
+    store.set_chat_capture(&project, true).unwrap();
+    run_message(&mut app, Message::Load);
+    let button = at(&app, "지난 대화 정리").expect("the button is on the records tab");
+    assert!(button.y < at(&app, "+ 첫 기록").unwrap().y);
+    assert!(matches!(
+        click_text(crate::views::projects(&app), size, button).as_slice(),
+        [Message::CheckPastDays(id)] if *id == project
+    ));
+    let _ = app.update(Message::ProjectTab(ProjectTab::Portfolio));
+    assert!(at(&app, "지난 대화 정리").is_none());
 }
 
 #[test]
@@ -5692,20 +5506,14 @@ fn a_project_never_shows_another_project_s_rows_and_keeps_its_own_state() {
         "{:?}",
         labels(&app)
     );
-    // The same project chosen again keeps its tab and its portfolio result.
+    // The same project chosen again keeps its tab.
     run_message(&mut app, Message::Project(Some(first.clone())));
     let _ = app.update(Message::ProjectTab(ProjectTab::Portfolio));
-    app.portfolio_feedback = Some((first.clone(), "새 v1 생성 완료".into()));
     run_message(&mut app, Message::Project(Some(first.clone())));
     assert_eq!(app.project_tab, ProjectTab::Portfolio);
-    assert!(app.portfolio_feedback.is_some());
-    // A running draft shows on every tab, not only where it started.
+    // A running job shows on every tab, not only where it started.
     app.busy = true;
-    for tab in [
-        ProjectTab::Records,
-        ProjectTab::Review,
-        ProjectTab::Portfolio,
-    ] {
+    for tab in [ProjectTab::Records, ProjectTab::Portfolio] {
         app.project_tab = tab;
         assert!(labels(&app).iter().any(|s| s == "작업 중…"), "{tab:?}");
     }
@@ -5714,7 +5522,7 @@ fn a_project_never_shows_another_project_s_rows_and_keeps_its_own_state() {
     // Choosing another tab starts it at the top; the same tab moves nothing.
     let task = app.update(Message::ProjectTab(ProjectTab::Records));
     assert!(widget_operations(task).is_empty());
-    let task = app.update(Message::ProjectTab(ProjectTab::Review));
+    let task = app.update(Message::ProjectTab(ProjectTab::Portfolio));
     assert!(!widget_operations(task).is_empty());
 }
 

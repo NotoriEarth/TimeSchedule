@@ -205,7 +205,6 @@ pub(crate) fn actions(app: &App) -> Element<'_, Message> {
                 .push(control("‹", Message::Week(-1)))
                 .push(control("›", Message::Week(1)))
                 .push(control("월로 돌아가기", Message::Navigate(Page::Month)))
-                .push(control("주간 근거 요약", Message::Draft(false)))
                 .push(control(
                     "카테고리",
                     crate::category_ui::msg(crate::category_ui::Action::Open),
@@ -532,7 +531,6 @@ fn past_days_panel<'a>(app: &'a App, project: &str) -> Element<'a, Message> {
 }
 pub(crate) const NO_REPO_HINT: &str =
     "프로젝트 수정에서 로컬 Git 저장소 경로를 넣으면 채팅 자동 수집을 켤 수 있습니다";
-pub(crate) const NO_CHATS_YET: &str = "경험 검토에 쓸 채팅 발췌가 아직 없습니다";
 pub(crate) const NO_PROJECT_RECORDS: &str =
     "이 프로젝트에 남긴 기록이 없습니다. ‘+ 기록’으로 시작하세요.";
 /// A date heading of the project screen: "11월 24일 (화)", with the year when it is not
@@ -720,18 +718,8 @@ fn project_info<'a>(
     }
     info.into()
 }
-pub(crate) const NO_CAPTURE_FOR_REVIEW: &str =
-    "채팅 자동 수집을 켜면 수집된 채팅에서 경험 후보를 검토할 수 있습니다";
-/// A draft button that stays where it is while a model call or a refresh runs, only
-/// unpressable: a draft finished during a refresh could not open its editor.
-fn draft_row<'a>(app: &'a App, label: &'static str, portfolio: bool) -> Element<'a, Message> {
-    let message = Message::Draft(portfolio);
-    row![control(label, message.clone())
-        .on_press_maybe((!app.busy && !app.loading).then_some(message))]
-    .into()
-}
-/// The three tabs under a project's info rows, the open one highlighted. The counts
-/// come only from rows read for this project. A running draft shows here, on every tab.
+/// The tabs under a project's info rows, the open one highlighted. The count comes
+/// only from rows read for this project. A running job shows here, on every tab.
 fn project_tabs<'a>(app: &'a App, known: bool) -> Element<'a, Message> {
     let records = if !known {
         "기록".to_owned()
@@ -740,15 +728,9 @@ fn project_tabs<'a>(app: &'a App, known: bool) -> Element<'a, Message> {
     } else {
         format!("기록 · {}", app.snapshot.entries.len())
     };
-    let review = if known {
-        format!("경험 검토 · {}", app.snapshot.reviewable_chats.len())
-    } else {
-        "경험 검토".to_owned()
-    };
     let mut tabs = Row::new().spacing(6);
     for (label, tab) in [
         (records, ProjectTab::Records),
-        (review, ProjectTab::Review),
         ("포트폴리오".to_owned(), ProjectTab::Portfolio),
     ] {
         tabs = tabs.push(control(label, Message::ProjectTab(tab)).style(
@@ -914,41 +896,13 @@ pub(crate) fn projects(app: &App) -> Element<'_, Message> {
         .push(project_tabs(app, shown));
     match app.project_tab {
         ProjectTab::Records => {
-            c = record_list(app, c.push(draft_row(app, "근거 요약", false)));
-        }
-        ProjectTab::Review => {
             // As on the info rows, the capture state is the latest read's only.
-            let watching = fresh && app.snapshot.chat_capture_project.as_ref() == Some(&p.id);
-            let mut review = column![].spacing(12);
-            if watching {
-                review = review.push(past_days_panel(app, &p.id));
+            if fresh && app.snapshot.chat_capture_project.as_ref() == Some(&p.id) {
+                c = c.push(paper(past_days_panel(app, &p.id)));
             }
-            if shown && !app.snapshot.reviewable_chats.is_empty() {
-                review = review.push(crate::chat_review_ui::panel(app, &p.id));
-            } else if fresh && watching {
-                // Only a list read for this project can show it has no chats.
-                review = review.push(quiet(NO_CHATS_YET));
-            } else if fresh {
-                review = review.push(quiet(NO_CAPTURE_FOR_REVIEW));
-            }
-            c = c.push(paper(review));
+            c = record_list(app, c);
         }
-        ProjectTab::Portfolio => {
-            let mut portfolio = column![
-                crate::project_record_ui::panel(app, p),
-                draft_row(app, "자료 발췌 초안", true)
-            ]
-            .spacing(12);
-            if let Some(state) = app
-                .snapshot
-                .portfolio
-                .as_ref()
-                .filter(|s| s.project_id == p.id)
-            {
-                portfolio = portfolio.push(crate::portfolio_ui::panel(app, state));
-            }
-            c = c.push(paper(portfolio));
-        }
+        ProjectTab::Portfolio => c = c.push(paper(crate::project_record_ui::panel(app, p))),
     }
     scrollable(c)
         .id("projects-page")

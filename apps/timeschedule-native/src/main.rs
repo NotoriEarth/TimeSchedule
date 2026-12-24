@@ -4,7 +4,6 @@ mod calendar_ui;
 mod calendar_viewport;
 mod category_drag;
 mod category_ui;
-mod chat_review_ui;
 mod date_choices;
 mod date_input;
 mod day_cell;
@@ -23,7 +22,6 @@ mod month_jump;
 #[cfg(all(test, windows))]
 mod native_alpha_tests;
 mod popup;
-mod portfolio_ui;
 mod project_record_ui;
 mod quick_editor;
 mod record_cli;

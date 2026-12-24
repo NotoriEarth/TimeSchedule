@@ -523,9 +523,6 @@ pub(crate) fn summarize_day(
                     schema: Some(schema),
                     timeout: std::time::Duration::from_secs(600),
                     answer_limit: 1 << 20,
-                    read_usage: true,
-                    // The answer is checked as the model wrote it.
-                    unfence: false,
                 },
             );
             asked.set(reply.as_ref().map_or_else(|failed| failed.sent, |_| true));
