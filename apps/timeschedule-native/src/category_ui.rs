@@ -1,3 +1,4 @@
+use crate::theme::size;
 use crate::{
     app::{App, Message},
     theme, worker,
@@ -346,9 +347,9 @@ pub fn view(app: &App) -> Element<'_, Message> {
         return delete_view(app);
     }
     let instructions = column![
-        text("위에서부터 날짜 칸에 먼저 표시됩니다.").size(13),
+        text("위에서부터 날짜 칸에 먼저 표시됩니다.").size(size::CONTROL),
         text("손잡이를 드래그하거나 ↑ ↓ 버튼으로 순서를 바꾸세요.")
-            .size(12)
+            .size(size::NOTE)
             .style(theme::muted)
     ]
     .spacing(8);
@@ -365,18 +366,22 @@ pub fn view(app: &App) -> Element<'_, Message> {
     let enabled = !state.saving && !app.loading;
     for (i, c) in ordered.into_iter().enumerate() {
         let ink = crate::calendar_ui::color(app, &c.id);
-        let handle = container(text("⠿").size(20)).padding([7, 12]);
+        let handle = container(text("⠿").size(size::GLYPH_LARGE)).padding([7, 12]);
         let name = responsive(move |bounds| {
-            text(crate::text_layout::fit_label(&c.name, bounds.width, 16.))
-                .size(16)
-                .wrapping(text::Wrapping::None)
-                .into()
+            text(crate::text_layout::fit_label(
+                &c.name,
+                bounds.width,
+                size::SUBTITLE,
+            ))
+            .size(size::SUBTITLE)
+            .wrapping(text::Wrapping::None)
+            .into()
         })
         .height(21)
         .width(Length::Fill);
         let line = row![
             handle,
-            text(format!("{}", i + 1)).size(12),
+            text(format!("{}", i + 1)).size(size::NOTE),
             container(space().width(12).height(12))
                 .style(move |_| container::Style::default().background(ink)),
             button(name)
@@ -433,7 +438,7 @@ pub fn view(app: &App) -> Element<'_, Message> {
             } else {
                 "새 카테고리"
             })
-            .size(16),
+            .size(size::SUBTITLE),
             space().width(Length::Fill),
             button(if state.editing.is_some() {
                 "새로 작성"
@@ -446,7 +451,7 @@ pub fn view(app: &App) -> Element<'_, Message> {
                 Action::Save
             })))
         ],
-        text("이름").size(12).style(theme::muted),
+        text("이름").size(size::NOTE).style(theme::muted),
         text_input("카테고리 이름", &state.name)
             .on_input(|v| msg(Action::Name(v)))
             .padding(8),
@@ -454,14 +459,14 @@ pub fn view(app: &App) -> Element<'_, Message> {
         text_input("색상 #RRGGBB", &state.color)
             .on_input(|v| msg(Action::Color(v)))
             .padding(8),
-        text(&state.error).size(12).style(theme::danger),
-        text(&state.notice).size(12).style(theme::muted),
+        text(&state.error).size(size::NOTE).style(theme::danger),
+        text(&state.notice).size(size::NOTE).style(theme::muted),
         edit_actions(state, enabled)
     ]
     .spacing(10);
     column![
         row![
-            text("카테고리").size(23),
+            text("카테고리").size(size::TITLE),
             space().width(Length::Fill),
             button("닫기").on_press_maybe((!state.saving).then_some(msg(Action::Close)))
         ],
@@ -489,7 +494,7 @@ fn edit_actions(state: &State, enabled: bool) -> Element<'_, Message> {
     match state.editing.as_deref() {
         Some(SCHEDULE_CATEGORY | RECORD_CATEGORY) => column![
             text("기본 카테고리는 삭제할 수 없습니다")
-                .size(12)
+                .size(size::NOTE)
                 .style(theme::muted),
             save
         ]
@@ -514,8 +519,8 @@ fn delete_view(app: &App) -> Element<'_, Message> {
         button("취소").on_press_maybe((!state.saving).then_some(msg(Action::CancelDelete)));
     let Some(preview) = &state.delete_preview else {
         return column![
-            text("카테고리 삭제").size(23),
-            text("연결된 기록을 확인하고 있습니다…").size(14),
+            text("카테고리 삭제").size(size::TITLE),
+            text("연결된 기록을 확인하고 있습니다…").size(size::BODY),
             cancel
         ]
         .spacing(18)
@@ -523,22 +528,22 @@ fn delete_view(app: &App) -> Element<'_, Message> {
     };
     let count = preview.entry_ids.len();
     let mut content = column![
-        text("카테고리 삭제").size(23),
+        text("카테고리 삭제").size(size::TITLE),
         text(format!(
             "‘{}’ 카테고리를 삭제할까요?",
             preview.category.name
         ))
-        .size(19),
+        .size(size::QUESTION),
         text(if count == 0 {
             "연결된 기록이 없습니다. 카테고리만 삭제합니다.".into()
         } else {
             format!("전체 날짜의 기록 {count}개를 옮깁니다. 원문과 날짜는 그대로 유지됩니다.")
         })
-        .size(14),
+        .size(size::BODY),
     ]
     .spacing(18);
     if count > 0 {
-        content = content.push(text("기록을 옮길 카테고리").size(14));
+        content = content.push(text("기록을 옮길 카테고리").size(size::BODY));
         for category in &app.snapshot.categories {
             if category.id == preview.category.id || category.id == SCHEDULE_CATEGORY {
                 continue;
@@ -564,7 +569,7 @@ fn delete_view(app: &App) -> Element<'_, Message> {
             );
         }
     }
-    content = content.push(text(&state.error).size(13).style(theme::danger));
+    content = content.push(text(&state.error).size(size::CONTROL).style(theme::danger));
     column![
         scrollable(content)
             .spacing(crate::calendar_ui::SCROLL_GAP)

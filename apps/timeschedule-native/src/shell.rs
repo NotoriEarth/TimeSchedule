@@ -1,4 +1,5 @@
 //! Main diary layout and selected-date inspector.
+use crate::theme::size;
 use crate::{
     app::{App, Message, Page},
     editor::Kind,
@@ -26,7 +27,7 @@ pub fn theme_toggle(app: &App) -> Element<'_, Message> {
                 AppTheme::Midnight => "밝은 모드",
                 AppTheme::Porcelain => "어두운 모드",
             })
-            .size(12)
+            .size(size::NOTE)
         ]
         .spacing(9)
         .align_y(Alignment::Center),
@@ -53,7 +54,7 @@ pub fn view(app: &App) -> Element<'_, Message> {
                             ..Default::default()
                         })
                 }),
-                text("TimeSchedule").size(17)
+                text("TimeSchedule").size(size::APP_NAME)
             ]
             .spacing(10)
             .align_y(Alignment::Center)
@@ -72,7 +73,7 @@ pub fn view(app: &App) -> Element<'_, Message> {
     ] {
         navigation = navigation.push(
             button(
-                row![icon(glyph), text(label).size(14)]
+                row![icon(glyph), text(label).size(size::BODY)]
                     .spacing(12)
                     .align_y(Alignment::Center),
             )
@@ -90,7 +91,7 @@ pub fn view(app: &App) -> Element<'_, Message> {
         row![
             quiet("프로젝트"),
             space().width(Length::Fill),
-            button(text("+").size(18))
+            button(text("+").size(size::GLYPH))
                 .style(theme::text_button)
                 .on_press(Message::New(Kind::Project, None))
         ]
@@ -103,7 +104,7 @@ pub fn view(app: &App) -> Element<'_, Message> {
             button(
                 row![
                     text("•").color(p.accent),
-                    text(views::preview(&project.title, 13)).size(12)
+                    text(views::preview(&project.title, 13)).size(size::NOTE)
                 ]
                 .spacing(9),
             )
@@ -127,7 +128,7 @@ pub fn view(app: &App) -> Element<'_, Message> {
                 .spacing(crate::calendar_ui::SCROLL_GAP)
                 .height(Length::Fill),
             theme_toggle(app),
-            button(row![icon(Icon::Settings), text("설정").size(13)].spacing(12))
+            button(row![icon(Icon::Settings), text("설정").size(size::CONTROL)].spacing(12))
                 .padding([9, 12])
                 .width(Length::Fill)
                 .style(if app.page == Page::Settings {
@@ -136,7 +137,7 @@ pub fn view(app: &App) -> Element<'_, Message> {
                     theme::text_button
                 })
                 .on_press(Message::Navigate(Page::Settings)),
-            button(text("앱 종료").size(11))
+            button(text("앱 종료").size(size::TINY))
                 .padding([6, 12])
                 .style(theme::text_button)
                 .on_press(Message::Quit),
@@ -167,14 +168,14 @@ pub fn view(app: &App) -> Element<'_, Message> {
     let heading: Element<'_, Message> = if app.page == Page::Month {
         use crate::month_jump::{JumpField, JumpMessage, JumpTarget};
         row![
-            button(text(format!("{}년", app.month.year())).size(23))
+            button(text(format!("{}년", app.month.year())).size(size::TITLE))
                 .padding([2, 4])
                 .style(theme::text_button)
                 .on_press(Message::Jump(JumpMessage::Open(
                     JumpTarget::Diary,
                     JumpField::Year
                 ))),
-            button(text(format!("{}월", app.month.month())).size(23))
+            button(text(format!("{}월", app.month.month())).size(size::TITLE))
                 .padding([2, 4])
                 .style(theme::text_button)
                 .on_press(Message::Jump(JumpMessage::Open(
@@ -189,7 +190,7 @@ pub fn view(app: &App) -> Element<'_, Message> {
     let search = text_input("일정, 프로젝트, 기록 검색", &app.search)
         .on_input(|s| Message::Search(s.chars().take(200).collect()))
         .width(220)
-        .size(12)
+        .size(size::NOTE)
         .padding(9);
     // ‘오늘’ moves the calendars only, so only the calendars show it.
     let mut heading_row = row![heading, space().width(Length::Fill)]
@@ -199,7 +200,7 @@ pub fn view(app: &App) -> Element<'_, Message> {
         heading_row = heading_row.push(control("오늘", Message::Today));
     }
     heading_row = heading_row.push(
-        button(text("↻").size(18))
+        button(text("↻").size(size::GLYPH))
             .style(theme::text_button)
             .on_press(Message::Load),
     );
@@ -218,7 +219,7 @@ pub fn view(app: &App) -> Element<'_, Message> {
             control("‹", Message::Month(-1)),
             control("›", Message::Month(1)),
             space().width(Length::Fill),
-            button(text("월간").size(12))
+            button(text("월간").size(size::NOTE))
                 .padding([7, 10])
                 .style(theme::navigation)
                 .on_press(Message::Navigate(Page::Month)),
@@ -260,7 +261,7 @@ pub fn view(app: &App) -> Element<'_, Message> {
         .join("\n");
     if !error.is_empty() {
         top = top.push(
-            container(text(error).size(12))
+            container(text(error).size(size::NOTE))
                 .padding(8)
                 .width(Length::Fill)
                 .style(theme::alert),
@@ -306,7 +307,7 @@ pub(crate) fn calendar(app: &App) -> Element<'_, Message> {
     let mut headings = row![container(quiet("주")).width(26).center_x(26)];
     for (i, label) in WEEKDAYS.iter().enumerate() {
         headings = headings.push(
-            container(text(*label).size(12).color(if i == 0 {
+            container(text(*label).size(size::NOTE).color(if i == 0 {
                 p.rose
             } else if i == 6 {
                 p.blue
@@ -320,7 +321,7 @@ pub(crate) fn calendar(app: &App) -> Element<'_, Message> {
     for days in dates.chunks(7) {
         let sunday = days[0];
         let selector = mouse_area(
-            button(text("›").size(14))
+            button(text("›").size(size::BODY))
                 .padding(0)
                 .width(26)
                 .height(Length::Fill)
@@ -342,7 +343,7 @@ pub(crate) fn calendar(app: &App) -> Element<'_, Message> {
                 .and_then(|s| week_after_sunday(s).ok())
                 .is_some_and(|w| date >= w.from && date <= w.to);
             let content = responsive(move |size| {
-                let label = container(text(date.day().to_string()).size(13))
+                let label = container(text(date.day().to_string()).size(size::CONTROL))
                     .center_x(27)
                     .center_y(27)
                     .style(move |_| {
@@ -376,7 +377,7 @@ pub(crate) fn calendar(app: &App) -> Element<'_, Message> {
                         day,
                         size.width,
                         (size.height - 31.0).max(0.0),
-                        12.0,
+                        size::MONTH_CELL,
                         false
                     )
                 ]
@@ -500,13 +501,18 @@ fn date_details(app: &App) -> Column<'_, Message> {
             app.selected.month(),
             app.selected.day()
         ))
-        .size(26),
+        .size(size::DAY_HEADING),
         date_actions(app, &key)
     ]
     .spacing(10);
     if let Some(day) = app.snapshot.days.iter().find(|d| d.date == key) {
         for item in &day.items {
-            details = details.push(crate::calendar_ui::item_view(app, item, 13.0, false));
+            details = details.push(crate::calendar_ui::item_view(
+                app,
+                item,
+                size::CONTROL,
+                false,
+            ));
         }
         if day.completed > 0 || day.total > day.items.len() as u32 {
             details = details.push(control(

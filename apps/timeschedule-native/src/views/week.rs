@@ -4,15 +4,16 @@ use super::records::more;
 use crate::app::{App, Message};
 use crate::editor::Kind;
 use crate::theme;
+use crate::theme::size;
 use chrono::{Datelike, Duration, NaiveDate};
 use iced::widget::{button, column, mouse_area, row, scrollable, space, text, Column};
 use iced::{Alignment, Element, Length};
 
 pub(crate) fn week(app: &App) -> Element<'_, Message> {
     let mut overview = column![
-        text("WEEKLY").size(12).style(theme::muted),
+        text("WEEKLY").size(size::NOTE).style(theme::muted),
         text(format!("{}월", app.week.month()))
-            .size(32)
+            .size(size::WEEK_MONTH)
             .style(theme::accent),
         quiet(format!(
             "{} — {}",
@@ -20,7 +21,7 @@ pub(crate) fn week(app: &App) -> Element<'_, Message> {
             (app.week + Duration::days(6)).format("%m.%d")
         )),
         space().height(12),
-        text("이번 주의 계획과 기록").size(15),
+        text("이번 주의 계획과 기록").size(size::LEAD),
         quiet("제목을 눌러 상세 보기\n날짜 칸 안에서 스크롤")
     ]
     .spacing(10);
@@ -55,7 +56,12 @@ fn day(app: &App, date: NaiveDate) -> Element<'_, Message> {
     let mut items = Column::new().spacing(8);
     if let Some(day) = app.snapshot.days.iter().find(|d| d.date == key) {
         for item in &day.items {
-            items = items.push(crate::calendar_ui::item_view(app, item, 13.0, false));
+            items = items.push(crate::calendar_ui::item_view(
+                app,
+                item,
+                size::CONTROL,
+                false,
+            ));
         }
         if day.completed > 0 || day.total > day.items.len() as u32 {
             items = items.push(control(
@@ -67,13 +73,13 @@ fn day(app: &App, date: NaiveDate) -> Element<'_, Message> {
         items = items.push(quiet("오늘의 작은 기록을 남겨 보세요."));
     }
     let header = row![
-        text(format!("{}", date.day())).size(25),
+        text(format!("{}", date.day())).size(size::WEEK_DAY),
         space().width(Length::Fill),
         text(format!(
             "{}요일",
             WEEKDAYS[date.weekday().num_days_from_sunday() as usize]
         ))
-        .size(12)
+        .size(size::NOTE)
         .style(move |t| text::Style {
             color: Some(if date.weekday().num_days_from_sunday() == 0 {
                 theme::colors(t).rose
@@ -87,10 +93,10 @@ fn day(app: &App, date: NaiveDate) -> Element<'_, Message> {
         column![
             header,
             row![
-                button(text("+ 일정").size(11))
+                button(text("+ 일정").size(size::TINY))
                     .style(theme::text_button)
                     .on_press(Message::New(Kind::Event, Some(key.clone()))),
-                button(text("+ 기록").size(11))
+                button(text("+ 기록").size(size::TINY))
                     .style(theme::text_button)
                     .on_press(Message::New(Kind::Entry, Some(key.clone())))
             ]

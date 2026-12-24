@@ -1,4 +1,5 @@
 //! Free-form 24-hour inputs with quarter-hour suggestions.
+use crate::theme::size;
 use crate::{
     app::{Field as FormField, Message},
     theme,
@@ -57,7 +58,7 @@ fn input<'a>(
     let entry = text_input("HH:MM", value)
         .id(id)
         .padding(8)
-        .size(14)
+        .size(size::BODY)
         .icon(text_input::Icon {
             font: Renderer::ICON_FONT,
             code_point: Renderer::ARROW_DOWN_ICON,
@@ -75,7 +76,7 @@ fn input<'a>(
         current_is_valid: current.is_some(),
     };
     column![
-        text(label).size(12).style(theme::muted),
+        text(label).size(size::NOTE).style(theme::muted),
         Element::new(picker)
     ]
     .width(Length::Fill)
@@ -110,13 +111,13 @@ fn suggestions(
     let mut options = Column::new().padding([0, 3]);
     for candidate in (0..DAY_MINUTES).step_by(usize::from(QUARTER_HOUR)) {
         let time = format!("{:02}:{:02}", candidate / 60, candidate % 60);
-        let mut label = row![text(time.clone()).size(14)].align_y(Alignment::Center);
+        let mut label = row![text(time.clone()).size(size::BODY)].align_y(Alignment::Center);
         let mut enabled = true;
         if let (Field::End, Some(start)) = (field, start) {
             if let Some(duration) = elapsed(start, candidate) {
                 label = label
                     .push(space().width(Length::Fill))
-                    .push(text(duration).size(12).style(theme::muted));
+                    .push(text(duration).size(size::NOTE).style(theme::muted));
             } else {
                 enabled = false;
             }

@@ -1,4 +1,5 @@
 //! A day-sized editor sharing the manager's guarded Form/Editor and storage.
+use crate::theme::size;
 use crate::{
     app::{App, Message},
     editor::{Form, Kind},
@@ -130,7 +131,7 @@ pub fn view(app: &App) -> Element<'_, Message> {
                 .map(|d| d.format("%Y년 %m월 %d일").to_string())
                 .unwrap_or_default()
         )
-        .size(20),
+        .size(size::QUICK_TITLE),
         row![
             button("+ 일정").on_press(message(Action::New(Kind::Event, true))),
             button("+ 기록").on_press(message(Action::New(Kind::Entry, true)))
@@ -139,14 +140,14 @@ pub fn view(app: &App) -> Element<'_, Message> {
     ]
     .spacing(10);
     if app.quick_loading {
-        list = list.push(text("불러오는 중…").size(13));
+        list = list.push(text("불러오는 중…").size(size::CONTROL));
     }
     if !app.error.is_empty() {
         list = list.push(text(&app.error).style(theme::danger));
     }
     let page = &app.calendar.quick;
     for item in page.items.iter().filter(|i| !i.completed) {
-        list = list.push(crate::calendar_ui::item_view(app, item, 14.0, true));
+        list = list.push(crate::calendar_ui::item_view(app, item, size::BODY, true));
     }
     if page.completed > 0 {
         list = list.push(
@@ -164,10 +165,10 @@ pub fn view(app: &App) -> Element<'_, Message> {
         );
         if app.calendar.show_completed {
             for item in &app.calendar.completed_page.items {
-                list = list.push(crate::calendar_ui::item_view(app, item, 14.0, true));
+                list = list.push(crate::calendar_ui::item_view(app, item, size::BODY, true));
             }
             if app.calendar.completed_loading {
-                list = list.push(text("완료 항목 불러오는 중…").size(12));
+                list = list.push(text("완료 항목 불러오는 중…").size(size::NOTE));
             }
             list = list.push(
                 row![
@@ -193,7 +194,7 @@ pub fn view(app: &App) -> Element<'_, Message> {
             page.total,
             app.calendar.offset / 50 + 1
         ))
-        .size(12),
+        .size(size::NOTE),
         button("다음 ›").on_press_maybe(
             (page.has_more && !app.quick_loading).then_some(message(Action::Page(1)))
         )

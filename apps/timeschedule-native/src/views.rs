@@ -3,6 +3,7 @@
 use crate::app::{App, Message, Page};
 use crate::editor::{Confirmation, Kind};
 use crate::theme;
+use crate::theme::size;
 use iced::widget::{button, column, container, row, space, stack, text, Row};
 use iced::{window, Element, Length};
 
@@ -104,7 +105,8 @@ pub fn view(app: &App, id: window::Id) -> Element<'_, Message> {
                     "삭제 확인",
                 ),
             };
-            let mut panel = column![title(question), text(explanation).size(14)].spacing(18);
+            let mut panel =
+                column![title(question), text(explanation).size(size::BODY)].spacing(18);
             if !editor.error.is_empty() {
                 panel = panel.push(text(&editor.error).style(theme::danger));
             }
@@ -113,7 +115,7 @@ pub fn view(app: &App, id: window::Id) -> Element<'_, Message> {
             } else {
                 row![
                     control("계속 작성", Message::Keep),
-                    button(text(label).size(13))
+                    button(text(label).size(size::CONTROL))
                         .style(button::danger)
                         .on_press(action)
                 ]

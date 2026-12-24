@@ -4,6 +4,7 @@ use super::records::{date_groups, date_heading, date_total, entry_card, more};
 use crate::app::{App, Message, Past, ProjectTab};
 use crate::editor::{Form, Kind};
 use crate::theme;
+use crate::theme::size;
 use chrono::{Datelike, Local, NaiveDate};
 use iced::widget::{
     button, column, container, pick_list, row, scrollable, space, text, Column, Row,
@@ -71,12 +72,18 @@ fn project_cards(app: &App) -> Element<'_, Message> {
         .into();
     }
     let p = theme::palette(app.preferences.theme);
-    let dot = |on: bool| text("●").size(10).color(if on { p.green } else { p.muted });
+    let dot = |on: bool| {
+        text("●")
+            .size(size::CARD_DOT)
+            .color(if on { p.green } else { p.muted })
+    };
     let mut cards = Row::new().spacing(12);
     for project in &app.snapshot.projects {
-        let mut heading = row![text(&project.title).size(16).width(Length::Fill)]
-            .spacing(8)
-            .align_y(Alignment::Center);
+        let mut heading = row![text(&project.title)
+            .size(size::SUBTITLE)
+            .width(Length::Fill)]
+        .spacing(8)
+        .align_y(Alignment::Center);
         if let Some(day) = app
             .snapshot
             .project_meta
@@ -93,7 +100,7 @@ fn project_cards(app: &App) -> Element<'_, Message> {
         if !project.description.trim().is_empty() {
             body = body.push(
                 text(project.description.trim())
-                    .size(13)
+                    .size(size::CONTROL)
                     .style(theme::muted)
                     .wrapping(iced::widget::text::Wrapping::WordOrGlyph),
             );
@@ -158,7 +165,7 @@ fn project_info<'a>(
         space().width(Length::Fill).into()
     } else {
         text(p.description.trim())
-            .size(14)
+            .size(size::BODY)
             .width(Length::Fill)
             .wrapping(iced::widget::text::Wrapping::WordOrGlyph)
             .into()
@@ -201,7 +208,7 @@ fn project_info<'a>(
             container(
                 row![
                     text(crate::project_record_ui::FINAL_ASK)
-                        .size(13)
+                        .size(size::CONTROL)
                         .width(Length::Fill)
                         .wrapping(iced::widget::text::Wrapping::WordOrGlyph),
                     control(crate::project_record_ui::FINAL_BUTTON, make.clone())
@@ -233,7 +240,7 @@ fn project_info<'a>(
     if linked {
         sources = sources.push(
             text(&p.repo_path)
-                .size(12)
+                .size(size::NOTE)
                 .style(theme::muted)
                 .wrapping(iced::widget::text::Wrapping::WordOrGlyph),
         );
@@ -321,7 +328,7 @@ fn record_list<'a>(app: &'a App, mut c: Column<'a, Message>) -> Column<'a, Messa
         if shown < total {
             heading.push_str(&format!(" · {shown}건 표시 · 더 불러오면 이어집니다"));
         }
-        let mut day = column![text(heading).size(14).style(theme::muted)].spacing(4);
+        let mut day = column![text(heading).size(size::BODY).style(theme::muted)].spacing(4);
         for e in entries {
             day = day.push(entry_card(app, e));
         }
@@ -347,9 +354,9 @@ fn past_days_panel<'a>(app: &'a App, project: &str) -> Element<'a, Message> {
     match app.past_days.get(project) {
         Some(Past::Due | Past::Checking) => quiet("지난 대화 확인 중…"),
         Some(Past::Ask(days, _)) => column![
-            text(past_days_question(days)).size(13),
+            text(past_days_question(days)).size(size::CONTROL),
             row![
-                button(text("지금 모두 정리").size(13))
+                button(text("지금 모두 정리").size(size::CONTROL))
                     .padding([7, 10])
                     .style(theme::secondary)
                     .on_press_maybe(
@@ -419,7 +426,7 @@ pub(crate) fn project_choices(app: &App) -> (Vec<ProjectChoice>, Option<ProjectC
 pub(super) fn project_picker(app: &App) -> Element<'_, Message> {
     let (choices, selected) = project_choices(app);
     pick_list(choices, selected, |choice| Message::Project(choice.id))
-        .text_size(13)
+        .text_size(size::CONTROL)
         .padding([6, 10])
         .width(220)
         .into()

@@ -3,6 +3,7 @@ use super::parts::{control, paper, quiet, title};
 use crate::app::{App, Message};
 use crate::editor::Form;
 use crate::theme;
+use crate::theme::size;
 use iced::widget::{button, column, row, scrollable, text};
 use iced::{Element, Length};
 use timeschedule_core::diary::SearchHit;
@@ -23,8 +24,8 @@ pub(crate) fn tasks(app: &App) -> Element<'_, Message> {
 }
 
 pub(crate) fn task_card<'a>(app: &'a App, task: &'a Task) -> Element<'a, Message> {
-    let tick =
-        button(text(if task.completed { "✓" } else { "□" }).size(18)).style(theme::text_button);
+    let tick = button(text(if task.completed { "✓" } else { "□" }).size(size::GLYPH))
+        .style(theme::text_button);
     let tick = if app.busy {
         tick
     } else {
@@ -34,7 +35,7 @@ pub(crate) fn task_card<'a>(app: &'a App, task: &'a Task) -> Element<'a, Message
         tick,
         button(
             column![
-                text(&task.title).size(13),
+                text(&task.title).size(size::CONTROL),
                 quiet(task.date.as_deref().unwrap_or("날짜 없음"))
             ]
             .spacing(3)
@@ -81,7 +82,7 @@ pub(crate) fn search_results(app: &App) -> Element<'_, Message> {
         c = c.push(
             button(
                 column![
-                    text(&hit.title).size(16),
+                    text(&hit.title).size(size::SUBTITLE),
                     quiet(&hit.excerpt),
                     quiet(hit.date.as_deref().unwrap_or(""))
                 ]

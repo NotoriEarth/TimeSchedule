@@ -4,6 +4,7 @@ use super::project::ProjectChoice;
 use crate::app::{App, Field, Message};
 use crate::editor::{EditorPicker, Kind};
 use crate::theme;
+use crate::theme::size;
 use iced::widget::{
     button, checkbox, column, container, pick_list, row, scrollable, space, text, text_editor,
     text_input, Row,
@@ -20,7 +21,7 @@ pub(crate) fn editor_view(app: &App) -> Element<'_, Message> {
                 text_input(label, value)
                     .on_input(move |v| Message::Field(field(v)))
                     .padding(8)
-                    .size(14)
+                    .size(size::BODY)
             ]
             .spacing(5)
             .into()
@@ -202,9 +203,9 @@ pub(crate) fn editor_view(app: &App) -> Element<'_, Message> {
                     text_input("로컬 Git 저장소 경로", &form.repo_path)
                         .on_input(|v| Message::Field(Field::Repo(v)))
                         .padding(8)
-                        .size(14)
+                        .size(size::BODY)
                         .width(Length::Fill),
-                    button(text("폴더 찾기").size(13))
+                    button(text("폴더 찾기").size(size::CONTROL))
                         .padding([8, 10])
                         .style(theme::secondary)
                         .on_press_maybe((!e.picking_repo).then_some(Message::PickRepoFolder))
@@ -220,21 +221,21 @@ pub(crate) fn editor_view(app: &App) -> Element<'_, Message> {
                 text_input("https://github.com/<소유자>/<저장소>", &form.github_url)
                     .on_input(|v| Message::Field(Field::GithubUrl(v)))
                     .padding(8)
-                    .size(14)
+                    .size(size::BODY)
                     .width(Length::Fill),
             ]
             .spacing(5),
         );
     }
     if !e.error.is_empty() {
-        fields = fields.push(text(&e.error).size(13).style(theme::danger));
+        fields = fields.push(text(&e.error).size(size::CONTROL).style(theme::danger));
     }
     // Delete sits at the end of the form, away from the corner where the
     // detail view has `수정` and this view has `저장하기`.
     if form.id.is_some() && !e.saving {
         fields = fields.push(space().height(6)).push(row![
             space().width(Length::Fill),
-            button(text(format!("이 {} 삭제", form.kind.label())).size(12))
+            button(text(format!("이 {} 삭제", form.kind.label())).size(size::NOTE))
                 .style(button::danger)
                 .on_press(Message::Delete)
         ]);
@@ -247,7 +248,7 @@ pub(crate) fn editor_view(app: &App) -> Element<'_, Message> {
             .push(quiet(if e.dirty() { "미저장 변경" } else { "" }))
             .push(space().width(Length::Fill))
             .push(control("취소", Message::CloseEditor))
-            .push(button(text("저장하기").size(14)).on_press(Message::Save));
+            .push(button(text("저장하기").size(size::BODY)).on_press(Message::Save));
     }
     column![
         row![

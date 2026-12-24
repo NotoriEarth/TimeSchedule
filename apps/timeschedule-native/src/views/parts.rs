@@ -2,27 +2,31 @@
 //! Changing one here changes it on every screen.
 use crate::app::{App, Message};
 use crate::theme;
+use crate::theme::size;
 use iced::widget::{button, container, mouse_area, opaque, space, stack, text, Row};
 use iced::{Alignment, Color, Element, Length, Theme};
 
 pub(crate) fn title<'a>(value: impl Into<String>) -> Element<'a, Message> {
-    text(value.into()).size(23).into()
+    text(value.into()).size(size::TITLE).into()
 }
 
 /// A heading inside a settings section, one step below `title`.
 pub(crate) fn subtitle<'a>(value: impl Into<String>) -> Element<'a, Message> {
-    text(value.into()).size(16).into()
+    text(value.into()).size(size::SUBTITLE).into()
 }
 
 pub(crate) fn quiet<'a>(value: impl Into<String>) -> Element<'a, Message> {
-    text(value.into()).size(12).style(theme::muted).into()
+    text(value.into())
+        .size(size::NOTE)
+        .style(theme::muted)
+        .into()
 }
 
 pub(crate) fn control<'a>(
     label: impl Into<String>,
     message: Message,
 ) -> iced::widget::Button<'a, Message> {
-    button(text(label.into()).size(13))
+    button(text(label.into()).size(size::CONTROL))
         .padding([7, 10])
         .style(theme::secondary)
         .on_press(message)
@@ -39,11 +43,15 @@ pub(super) fn status<'a>(
     let p = theme::palette(app.preferences.theme);
     let mut line = Row::new().spacing(6).align_y(Alignment::Center);
     if !label.is_empty() {
-        line = line.push(text(label).size(13));
+        line = line.push(text(label).size(size::CONTROL));
     }
-    line.push(text("●").size(11).color(if on { p.green } else { p.muted }))
-        .push(text(state.into()).size(13))
-        .into()
+    line.push(
+        text("●")
+            .size(size::DOT)
+            .color(if on { p.green } else { p.muted }),
+    )
+    .push(text(state.into()).size(size::CONTROL))
+    .into()
 }
 
 pub(super) fn paper<'a>(content: impl Into<Element<'a, Message>>) -> Element<'a, Message> {

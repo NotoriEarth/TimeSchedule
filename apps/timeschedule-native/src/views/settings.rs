@@ -2,6 +2,7 @@
 use super::parts::{control, paper, quiet, subtitle, title};
 use crate::app::{App, Message, NativeAction, SettingsSection};
 use crate::theme;
+use crate::theme::size;
 use iced::widget::{column, container, row, scrollable, space, text, Row};
 use iced::{Alignment, Element, Length};
 use timeschedule_desktop::preferences::{AppTheme, DailyRecordMode};
@@ -53,7 +54,7 @@ fn settings_general(app: &App) -> Element<'_, Message> {
         space().height(SECTION_GAP),
         subtitle("내 컴퓨터에 보관하는 다이어리"),
         quiet("데이터 저장 위치"),
-        text(app.data_dir.display().to_string()).size(14),
+        text(app.data_dir.display().to_string()).size(size::BODY),
         space().height(SECTION_GAP),
         subtitle("창 닫기"),
         quiet(
@@ -94,7 +95,7 @@ fn settings_records(app: &App) -> Element<'_, Message> {
         quiet("채팅 자동 수집을 켠 프로젝트의 대화로 만듭니다."),
         space().height(SECTION_GAP),
         subtitle("문서 저장소와 외부 연결"),
-        text("개발 기록은 독립된 TimeScheduleData 문서 저장소에 먼저 보관합니다. 모바일·서버 동기화는 아직 제공하지 않습니다. 다이어리와 문서의 수동 편집은 자동 동기화하지 않습니다.").size(14),
+        text("개발 기록은 독립된 TimeScheduleData 문서 저장소에 먼저 보관합니다. 모바일·서버 동기화는 아직 제공하지 않습니다. 다이어리와 문서의 수동 편집은 자동 동기화하지 않습니다.").size(size::BODY),
     ]
     .spacing(15)
     .into()
@@ -127,7 +128,7 @@ fn settings_widget(app: &App) -> Element<'_, Message> {
     };
     column![
         subtitle("표시와 위치"),
-        scrollable(text(app.widget_status_text()).size(13))
+        scrollable(text(app.widget_status_text()).size(size::CONTROL))
             .id("widget-connection-status")
             .height(52)
             .width(Length::Fill),

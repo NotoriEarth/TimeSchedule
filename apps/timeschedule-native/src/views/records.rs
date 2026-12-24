@@ -3,6 +3,7 @@ use super::parts::{control, kind_label, quiet, WEEKDAYS};
 use crate::app::{App, Message};
 use crate::editor::Form;
 use crate::theme;
+use crate::theme::size;
 use chrono::{Datelike, NaiveDate};
 use iced::widget::{button, column, container, scrollable, text};
 use iced::{Element, Length};
@@ -44,7 +45,7 @@ pub(crate) fn entry_card<'a>(app: &'a App, entry: &'a EntrySummary) -> Element<'
             if expanded { "−" } else { "+" },
             entry.title
         ))
-        .size(13)
+        .size(size::CONTROL)
     ]
     .spacing(3);
     // Folded: the start (or source/typed time) and the summary chosen from the
@@ -52,7 +53,7 @@ pub(crate) fn entry_card<'a>(app: &'a App, entry: &'a EntrySummary) -> Element<'
     if !expanded {
         head = head.push(quiet(reference_line(&entry.date, current)));
         if !entry.summary.is_empty() {
-            head = head.push(text(&entry.summary).size(12));
+            head = head.push(text(&entry.summary).size(size::NOTE));
         }
     }
     let mut c = column![button(head)
@@ -67,7 +68,7 @@ pub(crate) fn entry_card<'a>(app: &'a App, entry: &'a EntrySummary) -> Element<'
             // commits and the original.
             c = c
                 .push(crate::calendar_ui::reference_view(&full.date, timeline_ref))
-                .push(text(&full.body).size(13));
+                .push(text(&full.body).size(size::CONTROL));
             if let Some(tail) = loaded.and_then(crate::calendar_ui::timeline_tail) {
                 c = c.push(tail);
             }
@@ -86,9 +87,9 @@ pub(crate) fn entry_card<'a>(app: &'a App, entry: &'a EntrySummary) -> Element<'
             {
                 c = c
                     .push(quiet("수집 원본 · 변경되지 않는 근거"))
-                    .push(text(reference).size(11));
+                    .push(text(reference).size(size::TINY));
                 if full.source_body.trim() != full.body.trim() {
-                    c = c.push(text(&full.source_body).size(12));
+                    c = c.push(text(&full.source_body).size(size::NOTE));
                 }
             }
             c = c.push(control(
@@ -96,7 +97,7 @@ pub(crate) fn entry_card<'a>(app: &'a App, entry: &'a EntrySummary) -> Element<'
                 Message::EditForm(Form::entry(full.clone())),
             ));
         } else if let Some(error) = app.entry_errors.get(&entry.id) {
-            c = c.push(text(error).size(12));
+            c = c.push(text(error).size(size::NOTE));
         } else {
             c = c
                 .push(quiet(reference_line(&entry.date, current)))
