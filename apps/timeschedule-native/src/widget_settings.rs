@@ -1,4 +1,5 @@
 //! Widget preferences UI and drafts; dates and appearance live in their modules.
+use crate::theme::size;
 use crate::{
     app::{App, Message, NativeAction},
     month_jump::MonthJump,
@@ -291,7 +292,7 @@ fn metric(
     message: fn(u8) -> Change,
 ) -> Element<'static, Message> {
     column![
-        text(label).size(13),
+        text(label).size(size::CONTROL),
         slider(range, value, move |v| Message::WidgetSetting(message(v)))
     ]
     .spacing(6)
@@ -424,7 +425,7 @@ pub fn view(app: &App) -> Element<'_, Message> {
                 "배경 불투명도 {}% · 글자는 선명하게 유지",
                 app.preferences.widget_opacity
             ))
-            .size(14),
+            .size(size::BODY),
         )
         .push(slider(40..=100, app.preferences.widget_opacity, |v| {
             Message::Native(crate::app::NativeAction::Opacity(v))
@@ -474,7 +475,7 @@ pub fn view(app: &App) -> Element<'_, Message> {
         )
         .push(
             text(&app.widget_ui.error)
-                .size(13)
+                .size(size::CONTROL)
                 .style(crate::theme::danger),
         )
         .push(quiet(

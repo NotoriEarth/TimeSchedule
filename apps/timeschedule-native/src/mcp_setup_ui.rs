@@ -1,4 +1,5 @@
 //! Stable settings layout; all filesystem/network work starts only on button press.
+use crate::theme::size;
 use crate::{
     app::Message,
     mcp_clients::{AiApp, Registration},
@@ -276,7 +277,7 @@ fn toned(tone: Tone) -> impl Fn(&iced::Theme) -> iced::widget::text::Style {
     }
 }
 /// One line that never wraps: the board keeps a fixed height whatever it says.
-fn line<'a>(value: String, size: u32, tone: Option<Tone>) -> Element<'a, Message> {
+fn line<'a>(value: String, size: f32, tone: Option<Tone>) -> Element<'a, Message> {
     let label = text(value)
         .size(size)
         .wrapping(iced::widget::text::Wrapping::None);
@@ -294,8 +295,8 @@ fn line<'a>(value: String, size: u32, tone: Option<Tone>) -> Element<'a, Message
 pub fn server_line(status: &str, running: bool) -> Element<'_, Message> {
     let tone: Tone = if running { |c| c.green } else { |c| c.danger };
     row![
-        text("●").size(14).style(toned(tone)),
-        text(if status.is_empty() { "꺼짐" } else { status }).size(13)
+        text("●").size(size::MCP_DOT).style(toned(tone)),
+        text(if status.is_empty() { "꺼짐" } else { status }).size(size::CONTROL)
     ]
     .spacing(8)
     .align_y(iced::Alignment::Center)
@@ -340,7 +341,7 @@ pub fn board<'a>(
     let mut rows = column![row![
         crate::views::subtitle("연결 상태"),
         iced::widget::space().width(Length::Fill),
-        button(text("새로 고침").size(12))
+        button(text("새로 고침").size(size::SMALL_CONTROL))
             .padding([5, 10])
             .style(crate::theme::secondary)
             .on_press_maybe(
@@ -413,15 +414,21 @@ pub fn board<'a>(
         let (action_label, message) = action;
         rows = rows.push(
             row![
-                text("●").size(14).style(toned(tone)),
-                iced::widget::container(line(app.label().into(), 14, Some(|c| c.text))).width(190),
-                iced::widget::container(line(label.into(), 13, Some(tone))).width(100),
-                line(detail, 12, None),
-                button(text(action_label).size(12).width(Length::Fill).center())
-                    .padding([5, 10])
-                    .width(96)
-                    .style(crate::theme::secondary)
-                    .on_press_maybe(message.filter(|_| enabled).map(Message::McpSetup))
+                text("●").size(size::MCP_DOT).style(toned(tone)),
+                iced::widget::container(line(app.label().into(), size::BODY, Some(|c| c.text)))
+                    .width(190),
+                iced::widget::container(line(label.into(), size::CONTROL, Some(tone))).width(100),
+                line(detail, size::NOTE, None),
+                button(
+                    text(action_label)
+                        .size(size::SMALL_CONTROL)
+                        .width(Length::Fill)
+                        .center()
+                )
+                .padding([5, 10])
+                .width(96)
+                .style(crate::theme::secondary)
+                .on_press_maybe(message.filter(|_| enabled).map(Message::McpSetup))
             ]
             .spacing(10)
             .height(ROW_HEIGHT)
@@ -439,7 +446,7 @@ pub fn board<'a>(
     } else {
         format!("그 밖의 접속: {}", others.join(", "))
     };
-    rows.push(iced::widget::container(line(footer, 12, None)).height(18))
+    rows.push(iced::widget::container(line(footer, size::NOTE, None)).height(18))
         .into()
 }
 
@@ -491,7 +498,7 @@ pub fn token_panel(state: &State) -> Element<'_, Message> {
         ),
     };
     let small = |label: &'static str, message: Option<Action>| {
-        button(text(label).size(12))
+        button(text(label).size(size::SMALL_CONTROL))
             .padding([5, 10])
             .style(crate::theme::secondary)
             .on_press_maybe(message.map(Message::McpSetup))
@@ -514,7 +521,7 @@ pub fn token_panel(state: &State) -> Element<'_, Message> {
     } else {
         header = header.push(small("토큰 재발급", enabled.then_some(Action::ReissueAsk)));
     }
-    let detail = text(detail).size(12);
+    let detail = text(detail).size(size::NOTE);
     let detail = match tone {
         Some(tone) => detail.style(toned(tone)),
         None => detail.style(crate::theme::muted),
@@ -535,7 +542,7 @@ pub fn view(state: &State) -> Element<'_, Message> {
     let enabled = !state.busy;
     let mut path = text_input("설정 파일 경로 · 비워두면 자동으로 찾습니다", &state.path)
         .padding(8)
-        .size(13);
+        .size(size::CONTROL);
     if enabled {
         path = path.on_input(move |v| msg(Action::Path(v)));
     }
@@ -550,11 +557,11 @@ pub fn view(state: &State) -> Element<'_, Message> {
             button("등록 적용").padding(8).on_press_maybe((enabled && state.preview.is_some()).then_some(msg(Action::Register))),
             button("연결 검사").padding(8).on_press_maybe(enabled.then_some(msg(Action::Check)))
         ].spacing(8).wrap(),
-        scrollable(text(if state.status.is_empty() { "등록 전 변경 내용을 미리 확인할 수 있습니다." } else { &state.status }).size(13)).spacing(crate::calendar_ui::SCROLL_GAP).height(52).width(Length::Fill),
-        scrollable(text(preview).size(13)).spacing(crate::calendar_ui::SCROLL_GAP).height(112).width(Length::Fill),
-        text("ChatGPT Desktop·Codex·Claude Code는 최신 버전을 사용하세요. Claude Desktop은 연결 중에만 작은 중계 프로세스를 사용합니다.").size(12),
-        text("ChatGPT Desktop은 Codex와 기본 설정을 공유합니다. 등록 후 ChatGPT의 설정 → MCP servers에서 Restart하세요. 웹·클라우드 연결은 별도입니다.").size(12),
-        text("이 기능은 로컬 일정 연결입니다. 다른 PC로 일정·다이어리를 옮기는 기능은 별도입니다.").size(12)
+        scrollable(text(if state.status.is_empty() { "등록 전 변경 내용을 미리 확인할 수 있습니다." } else { &state.status }).size(size::CONTROL)).spacing(crate::calendar_ui::SCROLL_GAP).height(52).width(Length::Fill),
+        scrollable(text(preview).size(size::CONTROL)).spacing(crate::calendar_ui::SCROLL_GAP).height(112).width(Length::Fill),
+        text("ChatGPT Desktop·Codex·Claude Code는 최신 버전을 사용하세요. Claude Desktop은 연결 중에만 작은 중계 프로세스를 사용합니다.").size(size::NOTE),
+        text("ChatGPT Desktop은 Codex와 기본 설정을 공유합니다. 등록 후 ChatGPT의 설정 → MCP servers에서 Restart하세요. 웹·클라우드 연결은 별도입니다.").size(size::NOTE),
+        text("이 기능은 로컬 일정 연결입니다. 다른 PC로 일정·다이어리를 옮기는 기능은 별도입니다.").size(size::NOTE)
     ].spacing(8).into()
 }
 

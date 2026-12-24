@@ -24,7 +24,10 @@ fn calendar_record_fixture() -> App {
 }
 
 fn calendar_texts(mut element: Element<'_, Message>, size: Size) -> Vec<String> {
-    let renderer = iced::Renderer::new(iced::Font::with_name("Malgun Gothic"), 14.into());
+    let renderer = iced::Renderer::new(
+        iced::Font::with_name("Malgun Gothic"),
+        crate::theme::size::DEFAULT.into(),
+    );
     let mut tree = Tree::new(element.as_widget());
     let node = element.as_widget_mut().layout(
         &mut tree,
@@ -106,7 +109,10 @@ fn calendar_text_bounds(mut element: Element<'_, Message>, size: Size) -> Vec<(S
             self.0.push((value.to_owned(), bounds));
         }
     }
-    let renderer = iced::Renderer::new(iced::Font::with_name("Malgun Gothic"), 14.into());
+    let renderer = iced::Renderer::new(
+        iced::Font::with_name("Malgun Gothic"),
+        crate::theme::size::DEFAULT.into(),
+    );
     let mut tree = Tree::new(element.as_widget());
     let node = element.as_widget_mut().layout(
         &mut tree,
@@ -423,7 +429,10 @@ fn settings_switch_stops_and_restarts_authenticated_mcp() {
 }
 
 fn click_text(mut element: Element<'_, Message>, size: Size, target: Rectangle) -> Vec<Message> {
-    let renderer = iced::Renderer::new(iced::Font::with_name("Malgun Gothic"), 14.into());
+    let renderer = iced::Renderer::new(
+        iced::Font::with_name("Malgun Gothic"),
+        crate::theme::size::DEFAULT.into(),
+    );
     let mut tree = Tree::new(element.as_widget());
     let node = element.as_widget_mut().layout(
         &mut tree,
@@ -530,7 +539,10 @@ fn date_digits_keep_focus_when_the_picker_closes_in_both_editor_windows() {
         } else {
             app.manager_size
         };
-        let mut renderer = iced::Renderer::new(iced::Font::with_name("Malgun Gothic"), 14.into());
+        let mut renderer = iced::Renderer::new(
+            iced::Font::with_name("Malgun Gothic"),
+            crate::theme::size::DEFAULT.into(),
+        );
         let mut cache = Default::default();
         for (event, expected) in [
             (
@@ -783,7 +795,10 @@ fn render_calendar_overflow_previews() {
         } else {
             crate::views::view(&app, app.manager)
         };
-        let mut renderer = iced::Renderer::new(iced::Font::with_name("Malgun Gothic"), 14.into());
+        let mut renderer = iced::Renderer::new(
+            iced::Font::with_name("Malgun Gothic"),
+            crate::theme::size::DEFAULT.into(),
+        );
         let mut tree = Tree::new(element.as_widget());
         let node = element.as_widget_mut().layout(
             &mut tree,
@@ -830,94 +845,6 @@ fn run_task(app: &mut App, task: Task<Message>) {
         .await
         .expect("native task must finish");
     });
-}
-
-#[test]
-fn project_panel_receives_experiences_and_exports_markdown_from_its_buttons() {
-    use crate::record_inbox::{
-        self,
-        tests::{sample, TestDir},
-    };
-    let dir = TestDir::new();
-    let mut app = fixture();
-    app.portfolio_writer = |prompt| {
-        let input: serde_json::Value =
-            serde_json::from_str(prompt.lines().last().unwrap()).unwrap();
-        let sections: Vec<_> = input["experiences"]
-            .as_array()
-            .unwrap()
-            .iter()
-            .map(|e| serde_json::json!({"id":e["id"],"paragraphs":["원인과 검증 범위"]}))
-            .collect();
-        Ok(serde_json::to_string(&sections).unwrap())
-    };
-    app.data_dir = dir.0.clone();
-    let store = app.store.clone().unwrap();
-    let fix = sample();
-    let mut design = sample();
-    design.kind = "design".into();
-    design.work_id = uuid::Uuid::new_v4().to_string();
-    design.title = "보관 방식 설계".into();
-    for record in [&design, &fix, &fix] {
-        record_inbox::enqueue(&dir.0, record).unwrap();
-    }
-    assert_eq!(record_inbox::drain(&dir.0, &store).unwrap().saved, 2);
-    let project = store.list_projects().unwrap().remove(0).id;
-    run_message(&mut app, Message::Project(Some(project.clone())));
-    app.project_tab = crate::app::ProjectTab::Portfolio;
-    let click = |app: &mut App, label: &str| {
-        let size = Size::new(930., 820.);
-        let target = calendar_text_bounds(crate::views::projects(app), size)
-            .into_iter()
-            .find(|(s, _)| s == label)
-            .expect("project control must be visible")
-            .1;
-        let messages = click_text(crate::views::projects(app), size, target);
-        assert!(!messages.is_empty(), "missing click for {label}");
-        for message in messages {
-            run_message(app, message);
-        }
-    };
-    click(&mut app, "개인 기여 보류");
-    assert_eq!(
-        app.snapshot.portfolio.as_ref().unwrap().answer.as_deref(),
-        Some("")
-    );
-    // An earlier edition exists; the UI must report the edition actually exported.
-    store.export_portfolio(&project, &dir.0).unwrap();
-    click(&mut app, "백엔드 포트폴리오 · Markdown 생성");
-    let panel_has = |app: &App, label: &str| {
-        calendar_text_bounds(
-            crate::portfolio_ui::panel(app, app.snapshot.portfolio.as_ref().unwrap()),
-            Size::new(930., 820.),
-        )
-        .iter()
-        .any(|(s, _)| s == label)
-    };
-    assert!(panel_has(&app, "새 v2 생성 완료"));
-    let state = app.snapshot.portfolio.as_ref().unwrap();
-    assert_eq!(state.experiences, 2);
-    let file = dir.0.join(state.last_file.as_ref().unwrap());
-    let markdown = std::fs::read_to_string(&file).unwrap();
-    assert!(markdown.contains("보관 방식 설계") && markdown.contains("원인과 검증 범위"));
-    assert!(file.with_file_name("evidence.md").is_file());
-    std::fs::write(&file, "지원자가 수정한 내용").unwrap();
-    app.loading = true; // Same-project background refresh, with the previous snapshot still visible.
-    click(&mut app, "백엔드 포트폴리오 · Markdown 생성");
-    assert!(panel_has(&app, "기존 v2 재사용 완료"));
-    assert_eq!(
-        std::fs::read_to_string(&file).unwrap(),
-        "지원자가 수정한 내용"
-    );
-    std::fs::remove_file(file.with_file_name("evidence.md")).unwrap();
-    click(&mut app, "백엔드 포트폴리오 · Markdown 생성");
-    assert!(app
-        .portfolio_feedback
-        .as_ref()
-        .unwrap()
-        .1
-        .starts_with("Markdown 생성 실패"));
-    assert!(!panel_has(&app, "기존 v2 재사용 완료"));
 }
 
 #[test]
@@ -1110,7 +1037,10 @@ fn click_category_control_at(app: &mut App, label: &str, occurrence: usize) {
     let size = Size::new(800., 620.);
     app.manager_size = size;
     let messages = {
-        let renderer = iced::Renderer::new(iced::Font::with_name("Malgun Gothic"), 14.into());
+        let renderer = iced::Renderer::new(
+            iced::Font::with_name("Malgun Gothic"),
+            crate::theme::size::DEFAULT.into(),
+        );
         let mut element = app.view(app.manager);
         let mut tree = Tree::new(element.as_widget());
         let node = element.as_widget_mut().layout(
@@ -1590,8 +1520,10 @@ fn render_category_delete_rename_previews() {
                 app.preferences.theme = mode;
                 app.manager_size = size;
                 let mut element = app.view(app.manager);
-                let mut renderer =
-                    iced::Renderer::new(iced::Font::with_name("Malgun Gothic"), 14.into());
+                let mut renderer = iced::Renderer::new(
+                    iced::Font::with_name("Malgun Gothic"),
+                    crate::theme::size::DEFAULT.into(),
+                );
                 let mut tree = Tree::new(element.as_widget());
                 let node = element.as_widget_mut().layout(
                     &mut tree,
@@ -1645,7 +1577,10 @@ fn category_drag_handle_follows_pointer_before_any_save() {
     run_message(&mut app, msg(Action::Open));
     let before = app.store.as_ref().unwrap().list_categories().unwrap();
     let size = Size::new(520., 650.);
-    let renderer = iced::Renderer::new(iced::Font::with_name("Malgun Gothic"), 14.into());
+    let renderer = iced::Renderer::new(
+        iced::Font::with_name("Malgun Gothic"),
+        crate::theme::size::DEFAULT.into(),
+    );
     let mut tree = Tree::empty();
     let initial = calendar_text_bounds(crate::category_ui::view(&app), size);
     let handle = initial
@@ -1796,7 +1731,10 @@ fn render_category_drag_motion_previews() {
         app.snapshot = worker::snapshot(app.store.as_ref().unwrap(), &app.scope()).unwrap();
         run_message(&mut app, msg(Action::Open));
         let mut tree = Tree::empty();
-        let mut renderer = iced::Renderer::new(iced::Font::with_name("Malgun Gothic"), 14.into());
+        let mut renderer = iced::Renderer::new(
+            iced::Font::with_name("Malgun Gothic"),
+            crate::theme::size::DEFAULT.into(),
+        );
         let mut point = Point::ORIGIN;
         let mut target = Point::ORIGIN;
         let mut time = std::time::Instant::now() + std::time::Duration::from_secs(1);
@@ -2036,8 +1974,10 @@ fn render_calendar_category_previews() {
             } else {
                 crate::views::view(&app, app.manager)
             };
-            let mut renderer =
-                iced::Renderer::new(iced::Font::with_name("Malgun Gothic"), 14.into());
+            let mut renderer = iced::Renderer::new(
+                iced::Font::with_name("Malgun Gothic"),
+                crate::theme::size::DEFAULT.into(),
+            );
             let mut tree = Tree::new(element.as_widget());
             let node = element.as_widget_mut().layout(
                 &mut tree,
@@ -2258,8 +2198,10 @@ fn connection_board_keeps_its_height_and_names_each_state() {
         for width in [800., 1160.] {
             let mut app = fixture();
             app.preferences.theme = mode;
-            let mut renderer =
-                iced::Renderer::new(iced::Font::with_name("Malgun Gothic"), 14.into());
+            let mut renderer = iced::Renderer::new(
+                iced::Font::with_name("Malgun Gothic"),
+                crate::theme::size::DEFAULT.into(),
+            );
             let mut height = None;
             for (name, running, registrations, checking, log, expected) in &cases {
                 app.mcp_setup.registrations = registrations.clone();
@@ -2369,8 +2311,10 @@ fn token_panel_keeps_its_height_and_says_what_each_state_means() {
         for width in [560., 900.] {
             let mut app = fixture();
             app.preferences.theme = mode;
-            let mut renderer =
-                iced::Renderer::new(iced::Font::with_name("Malgun Gothic"), 14.into());
+            let mut renderer = iced::Renderer::new(
+                iced::Font::with_name("Malgun Gothic"),
+                crate::theme::size::DEFAULT.into(),
+            );
             let mut height = None;
             for (name, token, busy, expected) in token_panel_cases() {
                 app.mcp_setup.token = token;
@@ -2430,8 +2374,10 @@ fn reissuing_the_token_does_not_move_the_settings_controls() {
             // These panels sit in the advanced part, opened here.
             app.mcp_advanced = Some(true);
             app.preferences.theme = mode;
-            let mut renderer =
-                iced::Renderer::new(iced::Font::with_name("Malgun Gothic"), 14.into());
+            let mut renderer = iced::Renderer::new(
+                iced::Font::with_name("Malgun Gothic"),
+                crate::theme::size::DEFAULT.into(),
+            );
             let mut tree = Tree::empty();
             let mut baseline = None;
             for (frame, (name, token, busy, _)) in token_panel_cases().into_iter().enumerate() {
@@ -2504,8 +2450,10 @@ fn mcp_assistant_keeps_controls_and_outer_scroll_fixed_during_results() {
             app.mcp_advanced = Some(true);
             app.mcp_setup.client = crate::mcp_setup::Client::ChatGptDesktop;
             app.preferences.theme = mode;
-            let mut renderer =
-                iced::Renderer::new(iced::Font::with_name("Malgun Gothic"), 14.into());
+            let mut renderer = iced::Renderer::new(
+                iced::Font::with_name("Malgun Gothic"),
+                crate::theme::size::DEFAULT.into(),
+            );
             let mut tree = Tree::empty();
             let mut baseline = None;
             for (frame, status) in [
@@ -2580,8 +2528,10 @@ fn settings_retained_layout_is_stable_across_native_busy_transitions() {
             let mut app = fixture();
             app.settings_section = crate::app::SettingsSection::Widget;
             app.preferences.theme = mode;
-            let mut renderer =
-                iced::Renderer::new(iced::Font::with_name("Malgun Gothic"), 14.into());
+            let mut renderer = iced::Renderer::new(
+                iced::Font::with_name("Malgun Gothic"),
+                crate::theme::size::DEFAULT.into(),
+            );
             let mut tree = Tree::empty();
             let mut baseline = None;
             let mut scroll_baseline = None;
@@ -2719,8 +2669,10 @@ fn full_settings_shell_keeps_layout_through_real_native_errors_and_recovery() {
                     app.widget_attached = true;
                     app.desktop_message = "바탕화면 정상 연결 fixture".into();
                     app.error = unrelated.into();
-                    let mut renderer =
-                        iced::Renderer::new(iced::Font::with_name("Malgun Gothic"), 14.into());
+                    let mut renderer = iced::Renderer::new(
+                        iced::Font::with_name("Malgun Gothic"),
+                        crate::theme::size::DEFAULT.into(),
+                    );
                     let mut tree = Tree::empty();
                     let mut baseline = None;
                     for (frame, failed) in [false, true, false, true, false].into_iter().enumerate()
@@ -2865,7 +2817,10 @@ fn native_error_sources_clear_independently_and_remain_visible_outside_settings(
     });
     let visible_text = |app: &App| {
         let size = Size::new(1160., 820.);
-        let renderer = iced::Renderer::new(iced::Font::with_name("Malgun Gothic"), 14.into());
+        let renderer = iced::Renderer::new(
+            iced::Font::with_name("Malgun Gothic"),
+            crate::theme::size::DEFAULT.into(),
+        );
         let mut element = app.view(app.manager);
         let mut tree = Tree::new(element.as_widget());
         let node = element.as_widget_mut().layout(
@@ -2922,7 +2877,10 @@ fn settings_search_keeps_native_errors_visible_until_settings_returns() {
             app.preferences.theme = mode;
             app.error = "별도 저장 오류 fixture".into();
             let size = Size::new(1160., 820.);
-            let renderer = iced::Renderer::new(iced::Font::with_name("Malgun Gothic"), 14.into());
+            let renderer = iced::Renderer::new(
+                iced::Font::with_name("Malgun Gothic"),
+                crate::theme::size::DEFAULT.into(),
+            );
             let mut tree = Tree::empty();
             let mut inspect = |app: &App| {
                 let mut element = app.view(app.manager);
@@ -3004,7 +2962,10 @@ fn diary_and_widget_headings_have_separate_year_and_month_targets() {
         app.widget_attached = true;
         let size = Size::new(960., 640.);
         let bounds = Rectangle::new(Point::ORIGIN, size);
-        let renderer = iced::Renderer::new(iced::Font::with_name("Malgun Gothic"), 14.into());
+        let renderer = iced::Renderer::new(
+            iced::Font::with_name("Malgun Gothic"),
+            crate::theme::size::DEFAULT.into(),
+        );
         let mut element = app.view(if diary {
             app.manager
         } else {
@@ -3079,7 +3040,10 @@ fn widget_item_clicks_open_the_item_and_double_click_opens_the_day() {
             .find(|(s, _)| s == "완료할 일정")
             .expect("the item title is drawn in its cell")
             .1;
-        let renderer = iced::Renderer::new(iced::Font::with_name("Malgun Gothic"), 14.into());
+        let renderer = iced::Renderer::new(
+            iced::Font::with_name("Malgun Gothic"),
+            crate::theme::size::DEFAULT.into(),
+        );
         let mut element = app.view(app.widget.unwrap());
         let mut tree = Tree::new(element.as_widget());
         let node = element.as_widget_mut().layout(
@@ -3145,8 +3109,10 @@ fn widget_background_alpha_changes_without_fading_solid_ink() {
         let render = |app: &App| {
             let size = Size::new(960.0, 640.0);
             let bounds = Rectangle::new(Point::ORIGIN, size);
-            let mut renderer =
-                iced::Renderer::new(iced::Font::with_name("Malgun Gothic"), 14.into());
+            let mut renderer = iced::Renderer::new(
+                iced::Font::with_name("Malgun Gothic"),
+                crate::theme::size::DEFAULT.into(),
+            );
             renderer.reset(bounds);
             let mut element = app.view(id);
             let mut tree = Tree::new(element.as_widget());
@@ -3445,7 +3411,10 @@ fn render_theme_previews() {
             app.editor_in_quick = name.starts_with("quick-");
         }
         app.preferences.widget_opacity = 65;
-        let mut renderer = iced::Renderer::new(iced::Font::with_name("Malgun Gothic"), 14.into());
+        let mut renderer = iced::Renderer::new(
+            iced::Font::with_name("Malgun Gothic"),
+            crate::theme::size::DEFAULT.into(),
+        );
         let bounds = Rectangle::new(Point::ORIGIN, size);
         renderer.reset(bounds);
         let mut element = app.view(if name.starts_with("jump-") {
@@ -3533,7 +3502,10 @@ fn diary_dates_select_once_and_create_new_event_on_double_click() {
         let expected = "2026-09-27";
         let size = Size::new(960., 640.);
         let bounds = Rectangle::new(Point::ORIGIN, size);
-        let renderer = iced::Renderer::new(iced::Font::with_name("Malgun Gothic"), 14.into());
+        let renderer = iced::Renderer::new(
+            iced::Font::with_name("Malgun Gothic"),
+            crate::theme::size::DEFAULT.into(),
+        );
         let mut element = if weekly {
             crate::views::week(&app)
         } else {
@@ -3608,7 +3580,10 @@ fn diary_week_event_controls_do_not_trigger_date_creation() {
     app.snapshot = worker::snapshot(app.store.as_ref().unwrap(), &app.scope()).unwrap();
     let size = Size::new(960., 640.);
     let bounds = Rectangle::new(Point::ORIGIN, size);
-    let renderer = iced::Renderer::new(iced::Font::with_name("Malgun Gothic"), 14.into());
+    let renderer = iced::Renderer::new(
+        iced::Font::with_name("Malgun Gothic"),
+        crate::theme::size::DEFAULT.into(),
+    );
     let mut element = crate::views::week(&app);
     let mut tree = Tree::new(element.as_widget());
     let node = element.as_widget_mut().layout(
@@ -3668,7 +3643,10 @@ fn widget_and_diary_event_forms_share_panel_geometry() {
     let mut app = fixture();
     app.quick_window = Some(window::Id::unique());
     let _ = app.update(Message::New(Kind::Event, None));
-    let renderer = iced::Renderer::new(iced::Font::with_name("Malgun Gothic"), 14.into());
+    let renderer = iced::Renderer::new(
+        iced::Font::with_name("Malgun Gothic"),
+        crate::theme::size::DEFAULT.into(),
+    );
     let mut inputs = Vec::new();
     for quick in [false, true] {
         app.editor_in_quick = quick;
@@ -3704,6 +3682,10 @@ fn widget_and_diary_event_forms_share_panel_geometry() {
                 field.x -= 255.;
                 field.y -= 130.;
             }
+            // The panel sits at another place in each window, and adding that place to
+            // a fraction of a pixel rounds differently.
+            field.x = (field.x * 100.).round() / 100.;
+            field.y = (field.y * 100.).round() / 100.;
         }
         inputs.push(fields);
     }
@@ -3729,7 +3711,10 @@ fn windows_picker_tiles_choose_year_then_month_without_typing() {
     fn choose(app: &App, label: &str, expected: &[String]) -> Vec<Message> {
         let size = Size::new(360., 420.);
         let bounds = Rectangle::new(Point::ORIGIN, size);
-        let renderer = iced::Renderer::new(iced::Font::with_name("Malgun Gothic"), 14.into());
+        let renderer = iced::Renderer::new(
+            iced::Font::with_name("Malgun Gothic"),
+            crate::theme::size::DEFAULT.into(),
+        );
         let mut element = app.view(app.widget_ui.jump.as_ref().unwrap().window);
         let mut tree = Tree::new(element.as_widget());
         let node = element.as_widget_mut().layout(
@@ -3824,7 +3809,10 @@ fn picker_grid_and_expanded_date_entry_fit_minimum_window() {
                 let _ = app.jump_message(JumpMessage::Date("2027-02-29".into()));
                 let _ = app.jump_message(JumpMessage::ApplyDate);
             }
-            let renderer = iced::Renderer::new(iced::Font::with_name("Malgun Gothic"), 14.into());
+            let renderer = iced::Renderer::new(
+                iced::Font::with_name("Malgun Gothic"),
+                crate::theme::size::DEFAULT.into(),
+            );
             let mut element = app.view(app.widget_ui.jump.as_ref().unwrap().window);
             let mut tree = Tree::new(element.as_widget());
             let node = element.as_widget_mut().layout(
@@ -4109,7 +4097,10 @@ fn automatic_record_card_and_detail_show_its_timeline_and_original() {
         .into_iter()
         .find(|e| e.id == id)
         .unwrap();
-    let folded = calendar_texts(crate::views::entry_card(&app, &row), Size::new(620., 900.));
+    let folded = calendar_texts(
+        crate::views::records::entry_card(&app, &row),
+        Size::new(620., 900.),
+    );
     in_order(
         &folded,
         &["+ 원인과 검증 범위", order[1], "작업 배경과 결론"],
@@ -4121,7 +4112,10 @@ fn automatic_record_card_and_detail_show_its_timeline_and_original() {
         "{folded:?}"
     );
     run_message(&mut app, Message::ToggleEntry(id.clone()));
-    let open = calendar_texts(crate::views::entry_card(&app, &row), Size::new(620., 900.));
+    let open = calendar_texts(
+        crate::views::records::entry_card(&app, &row),
+        Size::new(620., 900.),
+    );
     in_order(
         &open,
         &[
@@ -4199,8 +4193,12 @@ fn a_start_restored_on_opening_stays_after_folding_the_card_again() {
         .unwrap();
     assert_eq!(row.timeline.started_at, None);
     let started = "작업 시작 · 2026-10-31 09:05";
-    let card =
-        |app: &App| calendar_texts(crate::views::entry_card(app, &row), Size::new(620., 900.));
+    let card = |app: &App| {
+        calendar_texts(
+            crate::views::records::entry_card(app, &row),
+            Size::new(620., 900.),
+        )
+    };
     let before = card(&app);
     assert!(!before.iter().any(|s| s == started), "{before:?}");
 
@@ -4258,7 +4256,7 @@ fn project_page_groups_the_same_records_by_date_newest_first() {
         form.save(&store).unwrap();
     }
     run_message(&mut app, Message::Project(Some(project.clone())));
-    let groups = crate::views::date_groups(&app.snapshot.entries);
+    let groups = crate::views::records::date_groups(&app.snapshot.entries);
     let shape: Vec<_> = groups
         .iter()
         .map(|(d, e)| (d.to_string(), e.len()))
@@ -4270,7 +4268,7 @@ fn project_page_groups_the_same_records_by_date_newest_first() {
     );
     let labels = calendar_texts(crate::views::projects(&app), Size::new(900., 1400.));
     let year = chrono::Datelike::year(&chrono::Local::now());
-    let day = |date: &str| crate::views::date_heading(date, year);
+    let day = |date: &str| crate::views::records::date_heading(date, year);
     let heading = format!("{} · 2건", day(&app.selected.to_string()));
     let at = |s: &str| {
         labels
@@ -4342,7 +4340,8 @@ fn project_heading_counts_every_record_of_a_date_past_the_first_200() {
     let store = app.store.clone().unwrap();
     let project = store.list_projects().unwrap()[0].id.clone();
     let today = app.selected.to_string();
-    let heading = crate::views::date_heading(&today, chrono::Datelike::year(&chrono::Local::now()));
+    let heading =
+        crate::views::records::date_heading(&today, chrono::Datelike::year(&chrono::Local::now()));
     // The fixture's record and 200 more on one date.
     for n in 1..=200 {
         let mut form = Form::new(Kind::Entry, today.clone(), Some(project.clone()));
@@ -4427,78 +4426,6 @@ fn only_a_hand_written_record_offers_a_typed_time() {
 }
 
 #[test]
-fn project_chat_review_requires_checked_candidates_and_preserves_them_on_reread() {
-    use crate::chat_review_ui::Action;
-    use serde_json::json;
-    use timeschedule_core::{chat_experiences::Kind as ExperienceKind, diary::ProjectInput};
-    let dir = crate::record_inbox::tests::TestDir::new();
-    let mut app = fixture();
-    let store = app.store.clone().unwrap();
-    let project = store
-        .save_project(ProjectInput {
-            id: None,
-            title: "검토 대상".into(),
-            description: String::new(),
-            repo_path: dir.0.to_string_lossy().into_owned(),
-        })
-        .unwrap()
-        .id;
-    store.set_chat_capture(&project, true).unwrap();
-    let session = uuid::Uuid::new_v4().to_string();
-    let folder = dir.0.join("sessions/2026/11/19");
-    std::fs::create_dir_all(&folder).unwrap();
-    let mut lines=vec![json!({"type":"session_meta","payload":{"id":session,"cwd":dir.0,"originator":"Codex Desktop","timestamp":"2026-11-19T10:00:00Z"}}).to_string()];
-    for (id, role, body) in [
-        ("request", "UserMessage", "설계 이유를 설명해줘."),
-        (
-            "answer",
-            "AgentMessage",
-            "환경이 다르기 때문에 같은 설정을 공유합니다.",
-        ),
-    ] {
-        lines.push(json!({"type":"event_msg","payload":{"type":"item_completed","thread_id":session,"item":{"type":role,"id":id,"content":[{"text":body}]}}}).to_string());
-    }
-    std::fs::write(
-        folder.join(format!("rollout-example-{session}.jsonl")),
-        lines.join("\n") + "\n",
-    )
-    .unwrap();
-    assert_eq!(store.scan_codex_chats(&dir.0, true).unwrap().saved, 1);
-    run_message(&mut app, Message::Project(Some(project.clone())));
-    let choice = app.snapshot.reviewable_chats[0].clone();
-    for _ in 0..2 {
-        run_message(
-            &mut app,
-            Message::ChatReview(Action::Read(
-                project.clone(),
-                store.review_chat_with_inference(&project, &choice.id, |_| {
-                    Ok(json!({
-                        "design": {"title": "설정 공유", "problem": 1, "reason": 2,
-                                   "solution": 2, "test": 0, "limit": 0},
-                        "troubleshooting": null
-                    })
-                    .to_string())
-                }),
-            )),
-        );
-        let labels = calendar_texts(
-            crate::chat_review_ui::panel(&app, &project),
-            Size::new(800., 800.),
-        );
-        assert!(labels.iter().any(|l| l == "확인한 후보만 이력에 저장"));
-        let before = store.portfolio_panel(&project).unwrap().experiences;
-        run_message(&mut app, Message::ChatReview(Action::Save));
-        assert_eq!(store.portfolio_panel(&project).unwrap().experiences, before);
-        run_message(
-            &mut app,
-            Message::ChatReview(Action::Check(ExperienceKind::Design, true)),
-        );
-        run_message(&mut app, Message::ChatReview(Action::Save));
-        assert_eq!(store.portfolio_panel(&project).unwrap().experiences, 1);
-    }
-}
-
-#[test]
 #[ignore = "manual previews of the past-days area and the project editor's folder row"]
 fn render_past_days_previews() {
     use timeschedule_core::diary::ProjectInput;
@@ -4519,8 +4446,6 @@ fn render_past_days_previews() {
     // The capture is on for an empty folder: no session is read.
     store.set_chat_capture(&project, true).unwrap();
     run_message(&mut app, Message::Project(Some(project.clone())));
-    // The past-days panel sits in the review tab.
-    let _ = app.update(Message::ProjectTab(crate::app::ProjectTab::Review));
     let days: Vec<NaiveDate> = [20, 22, 23, 24]
         .iter()
         .map(|d| NaiveDate::from_ymd_opt(2026, 11, *d).unwrap())
@@ -4528,7 +4453,10 @@ fn render_past_days_previews() {
     let size = Size::new(1160., 820.);
     let frame = |app: &App, name: &str| {
         let mut element = crate::views::view(app, app.manager);
-        let mut renderer = iced::Renderer::new(iced::Font::with_name("Malgun Gothic"), 14.into());
+        let mut renderer = iced::Renderer::new(
+            iced::Font::with_name("Malgun Gothic"),
+            crate::theme::size::DEFAULT.into(),
+        );
         let mut tree = Tree::new(element.as_widget());
         let node = element.as_widget_mut().layout(
             &mut tree,
@@ -4616,7 +4544,10 @@ fn render_project_meta_previews() {
         app.manager_size = size;
         let app = &*app;
         let mut element = crate::views::view(app, app.manager);
-        let mut renderer = iced::Renderer::new(iced::Font::with_name("Malgun Gothic"), 14.into());
+        let mut renderer = iced::Renderer::new(
+            iced::Font::with_name("Malgun Gothic"),
+            crate::theme::size::DEFAULT.into(),
+        );
         let mut tree = Tree::new(element.as_widget());
         let node = element.as_widget_mut().layout(
             &mut tree,
@@ -4688,7 +4619,10 @@ fn render_project_record_previews() {
         app.manager_size = size;
         let app = &*app;
         let mut element = crate::views::view(app, app.manager);
-        let mut renderer = iced::Renderer::new(iced::Font::with_name("Malgun Gothic"), 14.into());
+        let mut renderer = iced::Renderer::new(
+            iced::Font::with_name("Malgun Gothic"),
+            crate::theme::size::DEFAULT.into(),
+        );
         let mut tree = Tree::new(element.as_widget());
         let node = element.as_widget_mut().layout(
             &mut tree,
@@ -4786,59 +4720,10 @@ fn render_project_record_previews() {
 
 #[test]
 fn a_project_date_heading_names_the_weekday_and_drops_this_year() {
-    use crate::views::date_heading;
+    use crate::views::records::date_heading;
     assert_eq!(date_heading("2026-11-24", 2026), "11월 24일 (화)");
     assert_eq!(date_heading("2025-11-24", 2026), "2025년 11월 24일 (월)");
     assert_eq!(date_heading("날짜 없음", 2026), "날짜 없음");
-}
-
-#[test]
-fn a_busy_project_keeps_its_draft_buttons_in_place() {
-    let mut app = calendar_record_fixture();
-    let project = app.snapshot.projects[0].id.clone();
-    run_message(&mut app, Message::Project(Some(project)));
-    let size = Size::new(900., 1400.);
-    // 근거 요약 sits in the records tab, 자료 발췌 초안 in the portfolio tab.
-    let press = |app: &mut App, label: &str| {
-        app.project_tab = if label == "근거 요약" {
-            crate::app::ProjectTab::Records
-        } else {
-            crate::app::ProjectTab::Portfolio
-        };
-        let target = calendar_text_bounds(crate::views::projects(app), size)
-            .into_iter()
-            .find(|(s, _)| s == label)
-            .unwrap_or_else(|| panic!("{label} is on screen"))
-            .1;
-        click_text(crate::views::projects(app), size, target)
-    };
-    assert!(matches!(
-        press(&mut app, "근거 요약").as_slice(),
-        [Message::Draft(false)]
-    ));
-    assert!(matches!(
-        press(&mut app, "자료 발췌 초안").as_slice(),
-        [Message::Draft(true)]
-    ));
-    app.project_tab = crate::app::ProjectTab::Records;
-    app.busy = true;
-    let labels = calendar_texts(crate::views::projects(&app), size);
-    assert!(labels.iter().any(|s| s == "작업 중…"), "{labels:?}");
-    for label in ["근거 요약", "자료 발췌 초안"] {
-        assert!(
-            press(&mut app, label).is_empty(),
-            "{label} is pressable while busy"
-        );
-    }
-    // A draft finished during a refresh cannot open its editor, so a refresh blocks too.
-    app.busy = false;
-    app.loading = true;
-    for label in ["근거 요약", "자료 발췌 초안"] {
-        assert!(
-            press(&mut app, label).is_empty(),
-            "{label} is pressable while loading"
-        );
-    }
 }
 
 #[test]
@@ -4855,7 +4740,10 @@ fn a_project_says_what_is_missing_instead_of_hiding_it() {
         .unwrap();
     run_message(&mut app, Message::Project(Some(project.id)));
     let labels = calendar_texts(crate::views::projects(&app), Size::new(900., 1400.));
-    for label in [crate::views::NO_REPO_HINT, crate::views::NO_PROJECT_RECORDS] {
+    for label in [
+        crate::views::project::NO_REPO_HINT,
+        crate::views::project::NO_PROJECT_RECORDS,
+    ] {
         assert!(labels.iter().any(|s| s == label), "{label}: {labels:?}");
     }
     // No empty line stands in for the missing description.
@@ -4920,7 +4808,7 @@ fn a_failed_load_never_calls_the_next_project_empty() {
     let says_empty = |app: &App| {
         calendar_texts(crate::views::projects(app), Size::new(900., 1400.))
             .iter()
-            .any(|s| s == crate::views::NO_PROJECT_RECORDS)
+            .any(|s| s == crate::views::project::NO_PROJECT_RECORDS)
     };
     run_message(&mut app, Message::Project(Some(empty.id.clone())));
     assert!(says_empty(&app));
@@ -5098,7 +4986,10 @@ fn widget_operations(
 fn every_way_into_a_settings_section_starts_at_its_top() {
     use crate::app::SettingsSection;
     let size = Size::new(1160., 820.);
-    let renderer = iced::Renderer::new(iced::Font::with_name("Malgun Gothic"), 14.into());
+    let renderer = iced::Renderer::new(
+        iced::Font::with_name("Malgun Gothic"),
+        crate::theme::size::DEFAULT.into(),
+    );
     let settings_offset = |app: &App, tree: &mut Tree, scroll_to: Option<f32>, ops| {
         let mut element = crate::views::settings(app);
         tree.diff(element.as_widget());
@@ -5323,7 +5214,7 @@ fn the_project_picker_replaces_the_list_inside_the_screen() {
     let size = Size::new(1160., 1600.);
     // The picker offers all projects first, then each project, and shows the open one.
     let project = app.snapshot.projects[0].clone();
-    let (choices, selected) = crate::views::project_choices(&app);
+    let (choices, selected) = crate::views::project::project_choices(&app);
     let offered: Vec<_> = choices
         .iter()
         .map(|c| (c.id.clone(), c.title.as_str()))
@@ -5331,19 +5222,21 @@ fn the_project_picker_replaces_the_list_inside_the_screen() {
     assert_eq!(
         offered,
         vec![
-            (None, crate::views::ALL_PROJECTS),
+            (None, crate::views::project::ALL_PROJECTS),
             (Some(project.id.clone()), project.title.as_str())
         ]
     );
     assert_eq!(selected.map(|c| c.id), Some(None));
     run_message(&mut app, Message::Project(Some(project.id.clone())));
-    let (_, selected) = crate::views::project_choices(&app);
+    let (_, selected) = crate::views::project::project_choices(&app);
     assert_eq!(selected.map(|c| c.id), Some(Some(project.id.clone())));
     // The list of buttons inside the screen is gone: the project's name is the heading
     // alone, and no "모든 프로젝트" button is drawn.
     let body = calendar_texts(crate::views::projects(&app), size);
     assert!(
-        !body.iter().any(|s| s == crate::views::ALL_PROJECTS),
+        !body
+            .iter()
+            .any(|s| s == crate::views::project::ALL_PROJECTS),
         "{body:?}"
     );
     assert!(!body.iter().any(|s| *s == project.title), "{body:?}");
@@ -5433,7 +5326,7 @@ fn a_project_shows_its_repository_and_capture_as_states_and_buttons() {
     let labels = |app: &App| calendar_texts(crate::views::projects(app), size);
     // No repository: its state in words, the hint, and the edit button beside it.
     let shown = labels(&app);
-    for label in ["Git 저장소", "미연결", crate::views::NO_REPO_HINT] {
+    for label in ["Git 저장소", "미연결", crate::views::project::NO_REPO_HINT] {
         assert!(shown.iter().any(|s| s == label), "{label}: {shown:?}");
     }
     assert!(!shown.iter().any(|s| s == "채팅 자동 수집"), "{shown:?}");
@@ -5456,7 +5349,9 @@ fn a_project_shows_its_repository_and_capture_as_states_and_buttons() {
     for label in ["연결됨", r"C:\work\example", "채팅 자동 수집", "꺼짐"] {
         assert!(shown.iter().any(|s| s == label), "{label}: {shown:?}");
     }
-    assert!(!shown.iter().any(|s| s == crate::views::NO_REPO_HINT));
+    assert!(!shown
+        .iter()
+        .any(|s| s == crate::views::project::NO_REPO_HINT));
     let id = project.id.clone();
     assert!(matches!(
         press(&app, "켜기").as_slice(),
@@ -5584,11 +5479,11 @@ fn completing_the_open_project_keeps_today_shows_it_at_once_and_undoing_clears_i
 fn a_completion_day_drops_only_this_year() {
     let this = Local::now().year();
     assert_eq!(
-        crate::views::completed_label(&format!("{this}-12-01")),
+        crate::views::project::completed_label(&format!("{this}-12-01")),
         "완료 · 12월 1일"
     );
     assert_eq!(
-        crate::views::completed_label(&format!("{}-03-09", this - 1)),
+        crate::views::project::completed_label(&format!("{}-03-09", this - 1)),
         format!("완료 · {}년 3월 9일", this - 1)
     );
 }
@@ -5602,18 +5497,11 @@ fn a_project_shows_one_tab_at_a_time_and_opens_on_its_records() {
     run_message(&mut app, Message::Project(Some(project.clone())));
     let size = Size::new(1160., 1600.);
     let labels = |app: &App| calendar_texts(crate::views::projects(app), size);
-    // The records tab: its counts, the summary button and the records themselves.
+    // The records tab: its count and the records themselves.
     let shown = labels(&app);
-    for label in [
-        "기록 · 1",
-        "경험 검토 · 0",
-        "포트폴리오",
-        "근거 요약",
-        "+ 연동기록",
-    ] {
+    for label in ["기록 · 1", "포트폴리오", "+ 연동기록"] {
         assert!(shown.iter().any(|s| s == label), "{label}: {shown:?}");
     }
-    assert!(!shown.iter().any(|s| s == "자료 발췌 초안"), "{shown:?}");
     let target = calendar_text_bounds(crate::views::projects(&app), size)
         .into_iter()
         .find(|(s, _)| s == "포트폴리오")
@@ -5623,26 +5511,17 @@ fn a_project_shows_one_tab_at_a_time_and_opens_on_its_records() {
         click_text(crate::views::projects(&app), size, target).as_slice(),
         [Message::ProjectTab(ProjectTab::Portfolio)]
     ));
-    // The portfolio tab: its draft button, no records.
+    // The portfolio tab: the project record, no diary records.
     let _ = app.update(Message::ProjectTab(ProjectTab::Portfolio));
     let shown = labels(&app);
-    assert!(shown.iter().any(|s| s == "자료 발췌 초안"), "{shown:?}");
     assert!(
-        !shown.iter().any(|s| s == "+ 연동기록" || s == "근거 요약"),
+        shown.iter().any(|s| s.contains("프로젝트 기록을 만들 수")),
         "{shown:?}"
     );
-    // The review tab says how to get chats when capture is off.
-    let _ = app.update(Message::ProjectTab(ProjectTab::Review));
-    let shown = labels(&app);
-    assert!(
-        shown
-            .iter()
-            .any(|s| s == crate::views::NO_CAPTURE_FOR_REVIEW),
-        "{shown:?}"
-    );
+    assert!(!shown.iter().any(|s| s == "+ 연동기록"), "{shown:?}");
     // The same project keeps its tab; another project opens on its records.
     run_message(&mut app, Message::Project(Some(project)));
-    assert_eq!(app.project_tab, ProjectTab::Review);
+    assert_eq!(app.project_tab, ProjectTab::Portfolio);
     let other = store
         .save_project(timeschedule_core::diary::ProjectInput {
             id: None,
@@ -5653,6 +5532,62 @@ fn a_project_shows_one_tab_at_a_time_and_opens_on_its_records() {
         .unwrap();
     run_message(&mut app, Message::Project(Some(other.id)));
     assert_eq!(app.project_tab, ProjectTab::Records);
+}
+
+#[test]
+fn the_past_days_are_asked_for_on_top_of_the_records_tab_while_the_capture_is_on() {
+    use crate::app::ProjectTab;
+    let mut app = calendar_record_fixture();
+    let store = app.store.clone().unwrap();
+    let folder = crate::record_inbox::tests::TestDir::new();
+    let project = store
+        .save_project(timeschedule_core::diary::ProjectInput {
+            id: None,
+            title: "수집".into(),
+            description: String::new(),
+            repo_path: folder.0.to_string_lossy().into_owned(),
+        })
+        .unwrap()
+        .id;
+    let mut record = Form::new(Kind::Entry, app.selected.to_string(), Some(project.clone()));
+    record.title = "첫 기록".into();
+    record.save(&store).unwrap();
+    let size = Size::new(1160., 1600.);
+    let at = |app: &App, label: &str| {
+        calendar_text_bounds(crate::views::projects(app), size)
+            .into_iter()
+            .find(|(s, _)| s == label)
+            .map(|(_, bounds)| bounds)
+    };
+    // With the capture off the panel is not shown.
+    run_message(&mut app, Message::Project(Some(project.clone())));
+    assert!(at(&app, "+ 첫 기록").is_some());
+    assert!(at(&app, "지난 대화 정리").is_none());
+    store.set_chat_capture(&project, true).unwrap();
+    run_message(&mut app, Message::Load);
+    let button = at(&app, "지난 대화 정리").expect("the button is on the records tab");
+    assert!(button.y < at(&app, "+ 첫 기록").unwrap().y);
+    assert!(matches!(
+        click_text(crate::views::projects(&app), size, button).as_slice(),
+        [Message::CheckPastDays(id)] if *id == project
+    ));
+    // Reading the same project again (after a save, or the hourly capture) keeps the
+    // panel, so the records under it do not move.
+    let record_y = at(&app, "+ 첫 기록").unwrap().y;
+    let _ = app.update(Message::Load);
+    assert!(app.loading);
+    assert_eq!(at(&app, "+ 첫 기록").unwrap().y, record_y);
+    assert!(at(&app, "지난 대화 정리").is_some());
+    // A failed read leaves the capture state unknown.
+    let _ = app.update(Message::Loaded(
+        app.view_generation,
+        Err("읽기 실패".into()),
+    ));
+    assert!(at(&app, "지난 대화 정리").is_none());
+    run_message(&mut app, Message::Load);
+    assert!(at(&app, "지난 대화 정리").is_some());
+    let _ = app.update(Message::ProjectTab(ProjectTab::Portfolio));
+    assert!(at(&app, "지난 대화 정리").is_none());
 }
 
 #[test]
@@ -5692,20 +5627,14 @@ fn a_project_never_shows_another_project_s_rows_and_keeps_its_own_state() {
         "{:?}",
         labels(&app)
     );
-    // The same project chosen again keeps its tab and its portfolio result.
+    // The same project chosen again keeps its tab.
     run_message(&mut app, Message::Project(Some(first.clone())));
     let _ = app.update(Message::ProjectTab(ProjectTab::Portfolio));
-    app.portfolio_feedback = Some((first.clone(), "새 v1 생성 완료".into()));
     run_message(&mut app, Message::Project(Some(first.clone())));
     assert_eq!(app.project_tab, ProjectTab::Portfolio);
-    assert!(app.portfolio_feedback.is_some());
-    // A running draft shows on every tab, not only where it started.
+    // A running job shows on every tab, not only where it started.
     app.busy = true;
-    for tab in [
-        ProjectTab::Records,
-        ProjectTab::Review,
-        ProjectTab::Portfolio,
-    ] {
+    for tab in [ProjectTab::Records, ProjectTab::Portfolio] {
         app.project_tab = tab;
         assert!(labels(&app).iter().any(|s| s == "작업 중…"), "{tab:?}");
     }
@@ -5714,7 +5643,7 @@ fn a_project_never_shows_another_project_s_rows_and_keeps_its_own_state() {
     // Choosing another tab starts it at the top; the same tab moves nothing.
     let task = app.update(Message::ProjectTab(ProjectTab::Records));
     assert!(widget_operations(task).is_empty());
-    let task = app.update(Message::ProjectTab(ProjectTab::Review));
+    let task = app.update(Message::ProjectTab(ProjectTab::Portfolio));
     assert!(!widget_operations(task).is_empty());
 }
 
@@ -5739,7 +5668,10 @@ fn another_tab_or_project_opens_at_the_top_and_the_same_one_stays() {
         .unwrap();
     run_message(&mut app, Message::Project(Some(first.clone())));
     let size = Size::new(1160., 820.);
-    let renderer = iced::Renderer::new(iced::Font::with_name("Malgun Gothic"), 14.into());
+    let renderer = iced::Renderer::new(
+        iced::Font::with_name("Malgun Gothic"),
+        crate::theme::size::DEFAULT.into(),
+    );
     let offset = |app: &App, tree: &mut Tree, scroll_to: Option<f32>, ops| {
         let mut element = crate::views::projects(app);
         tree.diff(element.as_widget());
@@ -5819,7 +5751,7 @@ fn all_projects_shows_a_card_per_project_that_opens_it() {
     run_message(&mut app, Message::Navigate(Page::Projects));
     let size = Size::new(1160., 1600.);
     let labels = calendar_texts(crate::views::projects(&app), size);
-    let heading = crate::views::date_heading(
+    let heading = crate::views::records::date_heading(
         &app.selected.to_string(),
         chrono::Datelike::year(&chrono::Local::now()),
     );
@@ -5857,7 +5789,9 @@ fn project_cards_wait_for_their_own_read_and_say_when_there_are_none() {
     let size = Size::new(1160., 1600.);
     let labels = calendar_texts(crate::views::projects(&app), size);
     assert!(
-        labels.iter().any(|s| s == crate::views::NO_PROJECTS),
+        labels
+            .iter()
+            .any(|s| s == crate::views::project::NO_PROJECTS),
         "{labels:?}"
     );
     // Counts read for a calendar are not passed off as this screen's.
@@ -5922,7 +5856,9 @@ fn project_cards_never_pass_a_failed_read_off_as_current() {
         app.view_generation,
         Err("읽기 실패".into()),
     ));
-    assert!(!labels(&app).iter().any(|s| s == crate::views::NO_PROJECTS));
+    assert!(!labels(&app)
+        .iter()
+        .any(|s| s == crate::views::project::NO_PROJECTS));
 }
 
 #[test]

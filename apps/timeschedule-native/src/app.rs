@@ -108,7 +108,6 @@ fn projects_top() -> Task<Message> {
 pub enum ProjectTab {
     #[default]
     Records,
-    Review,
     Portfolio,
 }
 /// The part of the settings screen on show; the buttons above it pick one.
@@ -403,11 +402,7 @@ pub enum Message {
     Search(String),
     SearchDue(u64, String),
     SearchDone(u64, Result<Vec<SearchHit>, String>),
-    Portfolio(crate::portfolio_ui::Action),
     ProjectRecord(crate::project_record_ui::Action),
-    ChatReview(crate::chat_review_ui::Action),
-    Draft(bool),
-    Drafted(u64, u64, Result<Form, String>),
     Native(NativeAction),
     NativeDone(NativeAction, Result<NativeReport, String>),
     DisplayObserverReady(Result<(), String>),
@@ -443,12 +438,6 @@ pub struct App {
     pub data_dir: PathBuf,
     pub preferences: Preferences,
     pub snapshot: Snapshot,
-    pub chat_review: crate::chat_review_ui::State,
-    pub portfolio_writer: fn(&str) -> Result<String, String>,
-    pub portfolio_selection:
-        std::collections::BTreeMap<String, Option<std::collections::BTreeSet<String>>>,
-    pub portfolio_editor: Option<crate::portfolio_ui::AnswerEdit>,
-    pub portfolio_feedback: Option<(String, String)>,
     pub page: Page,
     pub month: NaiveDate,
     pub selected: NaiveDate,
@@ -633,11 +622,6 @@ impl App {
             data_dir,
             preferences: prefs,
             snapshot: Snapshot::default(),
-            chat_review: Default::default(),
-            portfolio_writer: timeschedule_core::terra::generate,
-            portfolio_feedback: None,
-            portfolio_selection: Default::default(),
-            portfolio_editor: None,
             page: Page::Month,
             month,
             selected: today,
@@ -1008,7 +992,7 @@ impl App {
             .find(|p| p.id == project)
             .map_or("프로젝트", |p| p.title.as_str());
         self.notice = format!(
-            "{title}: 지난 대화 {}일을 정리할 수 있습니다. 이 프로젝트의 ‘경험 검토’ 탭에서 확인해 주세요.",
+            "{title}: 지난 대화 {}일을 정리할 수 있습니다. 이 프로젝트의 ‘기록’ 탭 맨 위에서 확인해 주세요.",
             made.due.len()
         );
         // The folder the days were counted in goes with them.
@@ -1469,15 +1453,6 @@ impl App {
                     | Message::Saved(..)
                     | Message::MutationDone(_)
                     | Message::ProjectCompleted(..)
-                    | Message::Drafted(..)
-                    | Message::ChatReview(
-                        crate::chat_review_ui::Action::Read(..)
-                            | crate::chat_review_ui::Action::Finished(..)
-                    )
-                    | Message::Portfolio(
-                        crate::portfolio_ui::Action::Answered(..)
-                            | crate::portfolio_ui::Action::Exported(..)
-                    )
                     | Message::ProjectRecord(
                         crate::project_record_ui::Action::Checked(..)
                             | crate::project_record_ui::Action::Made(..)
@@ -2144,12 +2119,10 @@ impl App {
                 return self.place_popup(self.quick_anchor(), id);
             }
             Message::Project(id) if self.editor.is_none() => {
-                // Another project starts on its records, from the top, with nothing of
-                // the previous one's review or portfolio result; the same one keeps them.
+                // Another project starts on its records, from the top; the same one
+                // keeps its tab and its place.
                 let other = id != self.project;
                 if other {
-                    self.portfolio_feedback = None;
-                    self.chat_review = Default::default();
                     self.project_tab = ProjectTab::Records;
                 }
                 self.project = id;
@@ -2626,43 +2599,8 @@ impl App {
                     Err(e) => self.error = e,
                 }
             }
-            Message::ChatReview(action) => return crate::chat_review_ui::update(self, action),
-            Message::Portfolio(action) => return crate::portfolio_ui::update(self, action),
             Message::ProjectRecord(action) => {
                 return crate::project_record_ui::update(self, action)
-            }
-            Message::Draft(portfolio) if !self.busy && self.editor.is_none() => {
-                let Some(store) = self.store.clone() else {
-                    return Task::none();
-                };
-                self.busy = true;
-                let vg = self.view_generation;
-                let eg = self.editor_generation;
-                let project_mode = self.page == Page::Projects;
-                let mut scope = self.scope();
-                if !project_mode {
-                    scope.from = self.week.to_string();
-                    scope.to = (self.week + Duration::days(6)).to_string();
-                    scope.project = None;
-                }
-                let selected = self.selected.to_string();
-                return worker::job(
-                    store,
-                    move |s| worker::draft(s, &scope, selected, project_mode, portfolio),
-                    move |r| Message::Drafted(vg, eg, r),
-                );
-            }
-            Message::Drafted(vg, eg, result) => {
-                self.busy = false;
-                if vg == self.view_generation
-                    && eg == self.editor_generation
-                    && self.editor.is_none()
-                {
-                    match result {
-                        Ok(form) => return self.open_form(form),
-                        Err(e) => self.error = e,
-                    }
-                }
             }
             Message::Native(action) => return self.native(action),
             Message::NativeDone(action, result) => {
@@ -2904,11 +2842,6 @@ mod tests {
             data_dir: PathBuf::new(),
             preferences: Preferences::default(),
             snapshot: Snapshot::default(),
-            chat_review: Default::default(),
-            portfolio_writer: timeschedule_core::terra::generate,
-            portfolio_feedback: None,
-            portfolio_selection: Default::default(),
-            portfolio_editor: None,
             page: Page::Month,
             month: date.with_day(1).unwrap(),
             selected: date,
@@ -4058,8 +3991,9 @@ mod tests {
             Some(&Past::Ask(days.clone(), "root".into()))
         );
         assert!(app.notice.contains("작업") && app.notice.contains("2일"));
+        assert!(app.notice.contains("‘기록’ 탭"), "{}", app.notice);
         assert_eq!(
-            crate::views::past_days_question(&days),
+            crate::views::project::past_days_question(&days),
             "지난 대화가 2일 있습니다 (2026-11-10 ~ 2026-11-12). 모두 정리하면 모델을 2번 부릅니다."
         );
         // Not now: nothing is made and the question is gone.
@@ -4862,7 +4796,7 @@ mod tests {
         assert_eq!(app.error, "load failure");
     }
     #[test]
-    fn stale_editor_and_draft_cannot_replace_new_draft() {
+    fn a_stale_editor_load_cannot_replace_new_draft() {
         let mut app = fixture();
         let _ = app.open_form(Form::new(Kind::Note, String::new(), None));
         app.editor.as_mut().unwrap().form.title = "작성 중".into();
@@ -4871,11 +4805,6 @@ mod tests {
             app.view_generation,
             old,
             Ok(Form::new(Kind::Task, String::new(), None)),
-        ));
-        let _ = app.update(Message::Drafted(
-            app.view_generation,
-            old,
-            Ok(Form::new(Kind::Entry, String::new(), None)),
         ));
         assert_eq!(app.editor.as_ref().unwrap().form.title, "작성 중");
         assert_eq!(app.editor.as_ref().unwrap().form.kind, Kind::Note);

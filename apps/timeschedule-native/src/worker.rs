@@ -5,7 +5,6 @@ use std::sync::{Arc, Mutex, OnceLock};
 use timeschedule_core::{
     calendar::{CalendarDay, Category},
     diary::{EntrySummary, Project, SearchHit},
-    evidence::{evidence_draft, Evidence},
     storage::{Note, Storage, Task},
 };
 
@@ -30,9 +29,7 @@ pub struct Snapshot {
     pub widget_days: Vec<CalendarDay>,
     pub categories: Vec<Category>,
     pub projects: Vec<Project>,
-    pub reviewable_chats: Vec<timeschedule_core::chat_experiences::ChatChoice>,
     pub chat_capture_project: Option<String>,
-    pub portfolio: Option<timeschedule_core::portfolio::PortfolioPanel>,
     pub today: CalendarDay,
     pub tasks: Vec<Task>,
     pub notes: Vec<Note>,
@@ -186,21 +183,10 @@ pub fn snapshot(store: &Storage, scope: &Scope) -> Result<Snapshot, String> {
         today,
         categories: store.list_categories()?,
         projects,
-        reviewable_chats: scope
-            .project
-            .as_deref()
-            .map(|p| store.reviewable_chats(p))
-            .transpose()?
-            .unwrap_or_default(),
         chat_capture_project: match &scope.project {
             Some(id) if store.chat_capture_enabled(id)? => Some(id.clone()),
             _ => None,
         },
-        portfolio: scope
-            .project
-            .as_deref()
-            .map(|id| store.portfolio_panel(id))
-            .transpose()?,
         tasks: store.list_tasks()?,
         notes: store.list_note_headers()?,
         entries,
@@ -300,109 +286,6 @@ pub fn fetch_form(store: &Storage, hit: &SearchHit) -> Result<Form, String> {
         }
         _ => Err("지원되지 않는 검색 결과입니다.".into()),
     }
-}
-pub fn draft(
-    store: &Storage,
-    scope: &Scope,
-    selected: String,
-    project_mode: bool,
-    portfolio: bool,
-) -> Result<Form, String> {
-    let summaries = store.list_entries(&scope.from, &scope.to, scope.project.as_deref(), 0)?;
-    let eligible: Vec<_> = summaries
-        .iter()
-        .filter(|e| e.kind != "summary" && e.kind != "portfolio")
-        .collect();
-    let mut records = Vec::new();
-    for e in eligible.iter().take(100) {
-        let full = store.get_entry(&e.id)?;
-        records.push(Evidence {
-            id: full.id,
-            title: full.title,
-            date: full.date,
-            body: full.body,
-            source_url: full.source_url,
-            source_ref: full.source_ref,
-        });
-    }
-    let project = if project_mode {
-        store
-            .list_projects()?
-            .into_iter()
-            .find(|p| Some(&p.id) == scope.project.as_ref())
-    } else {
-        None
-    };
-    if !project_mode {
-        for e in store.list_events(&scope.from, &scope.to)? {
-            records.push(Evidence {
-                id: e.id,
-                title: e.title,
-                date: e.date,
-                body: e.notes,
-                source_url: String::new(),
-                source_ref: None,
-            });
-        }
-        for t in store.list_tasks()?.into_iter().filter(|t| {
-            t.date
-                .as_ref()
-                .is_some_and(|d| d >= &scope.from && d <= &scope.to)
-        }) {
-            records.push(Evidence {
-                id: t.id,
-                title: t.title,
-                date: t.date.unwrap(),
-                body: if t.completed {
-                    "완료 표시됨"
-                } else {
-                    "미완료"
-                }
-                .into(),
-                source_url: String::new(),
-                source_ref: None,
-            });
-        }
-    }
-    let scope_title = if project_mode {
-        project
-            .as_ref()
-            .map(|p| p.title.clone())
-            .unwrap_or_else(|| "전체 프로젝트".into())
-    } else {
-        format!("{} ~ {}", scope.from, scope.to)
-    };
-    let truncated = summaries.len() == 200 || eligible.len() > 100 || records.len() > 100;
-    let mut body = evidence_draft(
-        &scope_title,
-        &records.into_iter().take(100).collect::<Vec<_>>(),
-        portfolio,
-        truncated,
-    );
-    if let Some(p) = project {
-        if !p.description.is_empty() {
-            body = format!("프로젝트 설명\n{}\n\n{body}", p.description);
-        }
-    }
-    if body.chars().count() > 99_000 {
-        body = body.chars().take(99_000).collect::<String>()
-            + "\n[길이 제한으로 발췌되었습니다. 원문을 확인하세요.]";
-    }
-    let mut form = Form::new(Kind::Entry, selected, scope.project.clone());
-    form.entry_kind = if portfolio { "portfolio" } else { "summary" }.into();
-    form.title = format!(
-        "{scope_title} · {}",
-        if portfolio {
-            "포트폴리오 초안"
-        } else {
-            "근거 요약"
-        }
-    )
-    .chars()
-    .take(200)
-    .collect();
-    form.body = body;
-    Ok(form)
 }
 pub(crate) fn codex_home() -> Result<std::path::PathBuf, String> {
     std::env::var_os("CODEX_HOME")
@@ -1115,17 +998,8 @@ mod tests {
         assert!(store.search_diary("한글", 50).unwrap().is_empty());
     }
     #[test]
-    fn snapshot_uses_lazy_headers_and_evidence_combines_week_sources() {
+    fn snapshot_reads_note_headers_without_their_bodies() {
         let store = Storage::open(":memory:").unwrap();
-        let mut entry = Form::new(Kind::Entry, "2026-10-29".into(), None);
-        entry.title = "개발 근거".into();
-        entry.body = "실패를 재현한 로그".into();
-        entry.save(&store).unwrap();
-        let mut summary = entry.clone();
-        summary.title = "기존 초안".into();
-        summary.entry_kind = "summary".into();
-        summary.body = "RECURSIVE-DRAFT-MUST-NOT-APPEAR".into();
-        summary.save(&store).unwrap();
         let mut event = Form::new(Kind::Event, "2026-10-29".into(), None);
         event.title = "검증 일정".into();
         event.body = "일정 원문".into();
@@ -1134,10 +1008,6 @@ mod tests {
         note.title = "메모".into();
         note.body = "본문은 지연 읽기".into();
         note.save(&store).unwrap();
-        let mut task = Form::new(Kind::Task, "2026-10-29".into(), None);
-        task.title = "주간 할 일".into();
-        task.completed = true;
-        task.save(&store).unwrap();
         let snapshot = snapshot(&store, &scope()).unwrap();
         assert!(snapshot
             .days
@@ -1146,19 +1016,6 @@ mod tests {
             .any(|i| i.title == "검증 일정"));
         assert_eq!(snapshot.days[0].total, snapshot.widget_days[0].total);
         assert!(snapshot.notes[0].body.is_empty());
-        let generated = draft(&store, &scope(), "2026-10-29".into(), false, true).unwrap();
-        assert!(generated.body.contains("실패를 재현한 로그"));
-        assert!(generated.body.contains("검증 일정"));
-        assert!(generated.body.contains("완료 표시됨"));
-        assert!(!generated.body.contains("RECURSIVE-DRAFT-MUST-NOT-APPEAR"));
-        assert_eq!(generated.entry_kind, "portfolio");
-        assert_eq!(
-            store
-                .list_entries("2026-10-01", "2026-10-31", None, 0)
-                .unwrap()
-                .len(),
-            2
-        );
     }
     #[test]
     fn editor_saves_typed_time_and_unread_forms_keep_it() {

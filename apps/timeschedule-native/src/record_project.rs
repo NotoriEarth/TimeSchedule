@@ -104,12 +104,10 @@ pub(crate) fn summarize_project(
                 &terra::Call {
                     model,
                     effort: project_record::EFFORT,
-                    schema: Some(schema),
+                    schema,
                     // A whole project at high effort can take many minutes.
                     timeout: std::time::Duration::from_secs(1800),
                     answer_limit: 1 << 20,
-                    read_usage: true,
-                    unfence: false,
                 },
             );
             asked.set(reply.as_ref().map_or_else(|failed| failed.sent, |_| true));

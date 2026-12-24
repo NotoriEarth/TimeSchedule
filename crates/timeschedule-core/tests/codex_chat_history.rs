@@ -267,8 +267,7 @@ fn claude_row(session: &str, repo: &Path, n: usize, role: &str, content: Value) 
 }
 
 #[test]
-fn codex_and_claude_preserve_separate_sources_across_resume_reread_restart_and_portfolio() {
-    use timeschedule_core::chat_experiences::Kind;
+fn codex_and_claude_preserve_separate_sources_across_resume_reread_and_restart() {
     let home = Temp::new();
     let repo = Temp::new();
     let db = home.0.join("schedule.db");
@@ -306,12 +305,16 @@ fn codex_and_claude_preserve_separate_sources_across_resume_reread_restart_and_p
         &unrelated,
     );
     let scan = |s: &Storage, force| s.scan_local_chats(&home.0, Some(&home.0), force).unwrap();
+    let excerpts = |s: &Storage| {
+        s.list_entries("2026-11-01", "2026-11-30", Some(&project), 0)
+            .unwrap()
+    };
     store.set_capture_sources(&project, true, false).unwrap();
     assert_eq!(scan(&store, false).saved, 1);
-    let old = store.reviewable_chats(&project).unwrap()[0].id.clone();
+    let old = excerpts(&store)[0].id.clone();
     store.set_chat_capture(&project, true).unwrap();
     assert_eq!(scan(&store, false).saved, 1);
-    let choices = store.reviewable_chats(&project).unwrap();
+    let choices = excerpts(&store);
     assert_eq!(choices.len(), 2);
     let chat = choices
         .iter()
@@ -404,59 +407,5 @@ fn codex_and_claude_preserve_separate_sources_across_resume_reread_restart_and_p
     }
     assert_eq!(store.get_entry(&old).unwrap().source_body, original);
     assert_eq!(store.get_entry(&chat).unwrap().source_body, resumed);
-    assert_eq!(store.reviewable_chats(&project).unwrap().len(), 2);
-
-    // Exercise the same B/C entry points as the app, with deterministic model replies.
-    let review=store.review_chat_with_inference(&project,&chat,|request|{
-        let prompt=request["messages"][0]["content"].as_str().unwrap();
-        assert!(prompt.contains("4 (검사 출력) 종료 코드 128"));
-        assert!(prompt.contains("5 (검사 출력) 종료 코드 0\ntrue"));
-        Ok(json!({"design": null,"troubleshooting":{"title":"Git 상태 검사","problem":4,"reason":0,"solution":6,"test":5,"limit":0}}).to_string())
-    }).unwrap();
-    assert_eq!(store.portfolio_panel(&project).unwrap().experiences, 0);
-    assert_eq!(
-        store
-            .confirm_chat_candidates(&review, &[Kind::Troubleshooting])
-            .unwrap()
-            .added,
-        1
-    );
-    assert_eq!(
-        store
-            .confirm_chat_candidates(&review, &[Kind::Troubleshooting])
-            .unwrap()
-            .kept,
-        1
-    );
-    let entry = store
-        .portfolio_panel(&project)
-        .unwrap()
-        .choices
-        .remove(0)
-        .id;
-    let selection = std::collections::BTreeSet::from([entry.clone()]);
-    store.save_portfolio_answer(&project, None, "").unwrap();
-    let file = store
-        .export_portfolio_with_writer(&project, &home.0, Some(&selection), |prompt| {
-            assert!(prompt.contains("fatal: Needed a single revision"));
-            Ok(json!([{"id":entry,"paragraphs":["상태 확인 결과는 true였다."]}]).to_string())
-        })
-        .unwrap();
-    let evidence = fs::read_to_string(file.with_file_name("evidence.md")).unwrap();
-    assert!(evidence.contains("Claude Code 채팅 「") && evidence.contains("원문 57행"));
-    fs::write(&file, "사용자가 고친 문장").unwrap();
-    drop(store);
-    let store = Storage::open(&db).unwrap();
-    assert_eq!(scan(&store, true).unchanged, 2);
-    let reused = store
-        .export_portfolio_with_writer(&project, &home.0, Some(&selection), |_| {
-            panic!("same inputs")
-        })
-        .unwrap();
-    assert_eq!(file, reused);
-    assert_eq!(fs::read_to_string(file).unwrap(), "사용자가 고친 문장");
-    assert_eq!(
-        store.portfolio_panel(&project).unwrap().answer.as_deref(),
-        Some("")
-    );
+    assert_eq!(excerpts(&store).len(), 2);
 }

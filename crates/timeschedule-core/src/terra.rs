@@ -44,19 +44,11 @@ pub struct Call<'a> {
     /// `model_reasoning_effort`: `low`, `medium` or `high`.
     pub effort: &'a str,
     /// A JSON Schema the answer must follow (`--output-schema`).
-    pub schema: Option<&'a serde_json::Value>,
+    pub schema: &'a serde_json::Value,
     /// Bounds the whole call: the CLI, and the wait for its pipes after it ends.
     pub timeout: Duration,
     /// Bytes of answer accepted.
     pub answer_limit: u64,
-    /// Whether the usage is read from the CLI's output (`--json`). Reading it takes a
-    /// thread, and that thread outlives the call for as long as a process the CLI
-    /// started holds the output pipe. Without it the output is discarded, no thread
-    /// reads it, and the reply's usage is empty.
-    pub read_usage: bool,
-    /// Whether a Markdown `json` fence around the answer is taken off. Without it the
-    /// answer is returned as the CLI wrote it.
-    pub unfence: bool,
 }
 
 /// What Codex reported the call used (`turn.completed`). A counter Codex did not
@@ -157,15 +149,6 @@ impl Events {
     }
 }
 
-fn strip_fence(body: &str) -> String {
-    let body = body.trim();
-    body.strip_prefix("```json")
-        .and_then(|s| s.strip_suffix("```"))
-        .unwrap_or(body)
-        .trim()
-        .to_owned()
-}
-
 /// Sends `prompt` to the model with tools, web search, plugins and MCP off, in an
 /// empty temporary folder and a read-only sandbox, and returns its last message.
 pub fn run(prompt: &str, call: &Call) -> Result<Reply, Failed> {
@@ -207,11 +190,9 @@ fn exec(
     let answer = dir.join("answer.json");
     let result = (|| {
         let effort = format!("model_reasoning_effort=\"{}\"", call.effort);
-        cmd.current_dir(&dir).arg("exec");
-        if call.read_usage {
-            cmd.arg("--json");
-        }
-        cmd.args([
+        cmd.current_dir(&dir).args([
+            "exec",
+            "--json",
             "--ignore-user-config",
             "--ephemeral",
             "--skip-git-repo-check",
@@ -234,27 +215,19 @@ fn exec(
             "--disable",
             "multi_agent",
         ]);
-        if let Some(schema) = call.schema {
-            let path = dir.join("schema.json");
-            fs::write(&path, schema.to_string()).map_err(|e| e.to_string())?;
-            cmd.arg("--output-schema").arg(path);
-        }
+        let schema = dir.join("schema.json");
+        fs::write(&schema, call.schema.to_string()).map_err(|e| e.to_string())?;
+        cmd.arg("--output-schema").arg(schema);
         cmd.arg("--output-last-message").arg(&answer).arg("-");
-        let seen = call.read_usage.then_some(seen);
         drive(cmd, prompt, call.model, call.timeout, seen, sent)?;
-        let body = read_answer(&answer, call.answer_limit)?;
-        Ok(if call.unfence {
-            strip_fence(&body)
-        } else {
-            body
-        })
+        read_answer(&answer, call.answer_limit)
     })();
     let _ = fs::remove_dir_all(dir);
     result
 }
 
-/// Runs `cmd` with `prompt` on its stdin, and returns within `timeout` and a moment.
-/// With `seen`, the usage in its stdout is read into it; without, stdout is discarded.
+/// Runs `cmd` with `prompt` on its stdin, reads the usage in its stdout into `seen`, and
+/// returns within `timeout` and a moment.
 /// Threads of their own serve the pipes, so this can time out even if the program
 /// never reads stdin or fills stdout. A thread whose pipe is still held by a process
 /// the program started is left behind: it ends when that process does.
@@ -263,17 +236,13 @@ fn drive(
     prompt: &str,
     name: &str,
     timeout: Duration,
-    seen: Option<&Arc<Mutex<Usage>>>,
+    seen: &Arc<Mutex<Usage>>,
     sent: &std::sync::atomic::AtomicBool,
 ) -> Result<(), String> {
     let deadline = Instant::now() + timeout;
     let mut child = cmd
         .stdin(Stdio::piped())
-        .stdout(if seen.is_some() {
-            Stdio::piped()
-        } else {
-            Stdio::null()
-        })
+        .stdout(Stdio::piped())
         .stderr(Stdio::null())
         .spawn()
         .map_err(|e| format!("Codex CLI를 시작하지 못했습니다. {e}"))?;
@@ -284,22 +253,19 @@ fn drive(
     std::thread::spawn(move || {
         let _ = wrote.send(input.write_all(&bytes));
     });
-    let drained = seen.map(|seen| {
-        let mut output = child.stdout.take().expect("piped stdout");
-        let (done, drained) = mpsc::channel();
-        let shared = Arc::clone(seen);
-        std::thread::spawn(move || {
-            let mut events = Events::default();
-            let mut chunk = [0_u8; 8192];
-            while let Ok(read @ 1..) = output.read(&mut chunk) {
-                events.feed(&chunk[..read]);
-                if let Ok(mut usage) = shared.lock() {
-                    usage.clone_from(&events.usage);
-                }
+    let mut output = child.stdout.take().expect("piped stdout");
+    let (done, drained) = mpsc::channel();
+    let shared = Arc::clone(seen);
+    std::thread::spawn(move || {
+        let mut events = Events::default();
+        let mut chunk = [0_u8; 8192];
+        while let Ok(read @ 1..) = output.read(&mut chunk) {
+            events.feed(&chunk[..read]);
+            if let Ok(mut usage) = shared.lock() {
+                usage.clone_from(&events.usage);
             }
-            let _ = done.send(());
-        });
-        drained
+        }
+        let _ = done.send(());
     });
     let status = loop {
         match child.try_wait() {
@@ -321,9 +287,7 @@ fn drive(
     let until = deadline.min(Instant::now() + PIPE_GRACE);
     let left = || until.saturating_duration_since(Instant::now());
     // The usage read so far stands whether or not the output ends in time.
-    if let Some(drained) = drained {
-        let _ = drained.recv_timeout(left());
-    }
+    let _ = drained.recv_timeout(left());
     if !status.success() {
         return Err(format!(
             "{name} 호출 실패({status}). Codex CLI 버전, 로그인 및 네트워크를 확인해 주세요."
@@ -347,26 +311,6 @@ fn read_answer(path: &Path, limit: u64) -> Result<String, String> {
     Ok(body)
 }
 
-/// The call the chat review and the portfolio writer make: Terra at medium effort,
-/// no schema, three minutes, an answer of at most 64 KiB with its fence taken off.
-/// The CLI's output is not read.
-pub fn generate(prompt: &str) -> Result<String, String> {
-    run(
-        prompt,
-        &Call {
-            model: MODEL,
-            effort: "medium",
-            schema: None,
-            timeout: Duration::from_secs(180),
-            answer_limit: 65536,
-            read_usage: false,
-            unfence: true,
-        },
-    )
-    .map(|reply| reply.text)
-    .map_err(|failed| failed.message)
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -388,7 +332,7 @@ mod tests {
             "prompt",
             "test",
             Duration::from_secs(5),
-            None,
+            &Default::default(),
             &sent,
         );
         assert!(result.unwrap_err().contains("시작하지 못했습니다"));
@@ -455,12 +399,6 @@ mod tests {
         assert_eq!(events.usage.input_tokens, Some(5));
     }
 
-    #[test]
-    fn a_fenced_answer_is_unwrapped() {
-        assert_eq!(strip_fence("```json\n{\"a\":1}\n```"), "{\"a\":1}");
-        assert_eq!(strip_fence(" {\"a\":1} "), "{\"a\":1}");
-    }
-
     /// `cmd` ends at once and leaves `ping` running with the pipes it inherited.
     #[cfg(windows)]
     fn leaving_a_process_behind() -> Command {
@@ -480,7 +418,7 @@ mod tests {
             "prompt",
             "test",
             Duration::from_secs(60),
-            Some(&seen),
+            &seen,
             &std::sync::atomic::AtomicBool::new(false),
         );
         assert_eq!(result, Ok(()));
@@ -490,25 +428,6 @@ mod tests {
         // output had not ended: `ping` held the pipe when the call gave up waiting.
         assert!(took >= PIPE_GRACE, "nothing held the pipe: {took:?}");
         assert!(took < Duration::from_secs(10), "{took:?}");
-    }
-
-    /// The same program, which with a reader takes the whole grace, takes no grace.
-    #[cfg(windows)]
-    #[test]
-    fn a_call_that_reads_no_usage_waits_for_no_pipe() {
-        let started = Instant::now();
-        let cmd = leaving_a_process_behind();
-        let result = drive(
-            cmd,
-            "prompt",
-            "test",
-            Duration::from_secs(60),
-            None,
-            &std::sync::atomic::AtomicBool::new(false),
-        );
-        assert_eq!(result, Ok(()));
-        let took = started.elapsed();
-        assert!(took < PIPE_GRACE, "{took:?}");
     }
 
     #[test]
@@ -535,7 +454,7 @@ mod tests {
             "prompt",
             "test",
             Duration::from_secs(1),
-            Some(&seen),
+            &seen,
             &std::sync::atomic::AtomicBool::new(false),
         );
         assert!(result.unwrap_err().contains("초과"));

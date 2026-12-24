@@ -1,4 +1,5 @@
 //! A native text input with replaceable year, month and day selections.
+use crate::theme::size;
 use crate::{
     app::{Field, Message},
     date_choices::{with_year_month, Part},
@@ -21,7 +22,7 @@ use std::{ops::Range, sync::LazyLock};
 const TEMPLATE: &str = "YYYY-MM-DD";
 static PLACEHOLDER: LazyLock<text_input::Value> =
     LazyLock::new(|| text_input::Value::new(TEMPLATE));
-const FONT_SIZE: f32 = 14.0;
+const FONT_SIZE: f32 = size::BODY;
 type NativeInput = text_input::State<<Renderer as text::Renderer>::Paragraph>;
 
 pub fn input(value: &str, fallback: NaiveDate) -> Element<'_, Message> {

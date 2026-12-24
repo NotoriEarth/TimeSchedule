@@ -6,6 +6,7 @@
 //! One project's record is checked or made at a time. Its state is its own, apart from
 //! the app's `busy` (a run can take many minutes) and from the daily record jobs: the
 //! two read and write different files.
+use crate::theme::size;
 use crate::{
     app::{App, Message},
     views::{control, quiet},
@@ -195,7 +196,9 @@ pub fn panel<'a>(app: &'a App, p: &'a Project) -> Element<'a, Message> {
         } else {
             column![
                 button,
-                text(IN_PROGRESS_HINT).size(12).style(crate::theme::muted)
+                text(IN_PROGRESS_HINT)
+                    .size(size::NOTE)
+                    .style(crate::theme::muted)
             ]
             .spacing(6)
             .into()
@@ -207,12 +210,12 @@ pub fn panel<'a>(app: &'a App, p: &'a Project) -> Element<'a, Message> {
         Some(State::Ask(c)) => {
             let mut lines = column![].spacing(4);
             for line in check_lines(c) {
-                lines = lines.push(text(line).size(13));
+                lines = lines.push(text(line).size(size::CONTROL));
             }
             let mut actions = row![].spacing(6);
             if c.refused.is_none() && !c.current {
                 actions = actions.push(
-                    button(text("만들기").size(13))
+                    button(text("만들기").size(size::CONTROL))
                         .padding([7, 10])
                         .style(crate::theme::primary)
                         .on_press(message(Action::Make(p.id.clone()))),
@@ -222,7 +225,9 @@ pub fn panel<'a>(app: &'a App, p: &'a Project) -> Element<'a, Message> {
             column![lines, actions].spacing(8).into()
         }
         Some(State::Done(said)) | Some(State::Failed(said)) => {
-            column![text(said).size(13), start()].spacing(8).into()
+            column![text(said).size(size::CONTROL), start()]
+                .spacing(8)
+                .into()
         }
         None => row![start()].align_y(Alignment::Center).into(),
     }

@@ -1,4 +1,5 @@
 //! One item renderer and detail route for diary, widget and day popup.
+use crate::theme::size;
 use crate::{
     app::{App, Message},
     editor::{Form, Kind},
@@ -626,12 +627,12 @@ pub fn detail_view(app: &App) -> Element<'_, Message> {
         .find(|p| Some(&p.id) == form.project_id.as_ref())
         .map(|p| p.title.as_str());
     let mut content = column![
-        text(&form.title).size(23),
-        text(format!("{} · {}", form.date, form.kind.label())).size(12)
+        text(&form.title).size(size::TITLE),
+        text(format!("{} · {}", form.date, form.kind.label())).size(size::NOTE)
     ]
     .spacing(12);
     if let Some(project) = project {
-        content = content.push(text(project).size(15).style(theme::accent))
+        content = content.push(text(project).size(size::LEAD).style(theme::accent))
     }
     if matches!(form.kind, Kind::Event | Kind::Task) {
         content = content.push(
@@ -640,7 +641,7 @@ pub fn detail_view(app: &App) -> Element<'_, Message> {
             } else {
                 format!("{}–{}", form.start, form.end)
             })
-            .size(13),
+            .size(size::CONTROL),
         )
     }
     // Reading order: title, start (or source/typed time), the record itself,
@@ -659,7 +660,7 @@ pub fn detail_view(app: &App) -> Element<'_, Message> {
         } else {
             &form.body
         })
-        .size(14),
+        .size(size::BODY),
     );
     if let Some(tail) = timeline.and_then(timeline_tail) {
         content = content.push(tail);
@@ -748,7 +749,7 @@ pub fn timeline_lines(date: &str, timeline: &EntryTimeline) -> Vec<String> {
 /// The line under a record's title: when it began or happened.
 pub fn reference_view<'a>(date: &str, timeline: &EntryTimeline) -> Element<'a, Message> {
     text(times::reference_line(date, timeline))
-        .size(12)
+        .size(size::NOTE)
         .style(theme::muted)
         .into()
 }
@@ -759,17 +760,19 @@ pub fn timeline_tail<'a>(timeline: &EntryTimeline) -> Option<Element<'a, Message
     let mut list = column![].spacing(3);
     let mut any = false;
     if let Some(line) = times::completion_line(timeline) {
-        list = list.push(text(line).size(12).style(theme::muted));
+        list = list.push(text(line).size(size::NOTE).style(theme::muted));
         any = true;
     }
     for commit in &timeline.commits {
-        let line = text(commit_line(commit)).size(12).style(theme::muted);
+        let line = text(commit_line(commit))
+            .size(size::NOTE)
+            .style(theme::muted);
         list = list.push(if commit.url.is_empty() {
             Element::from(line)
         } else {
             row![
                 line,
-                button(text("커밋 열기").size(11))
+                button(text("커밋 열기").size(size::TINY))
                     .padding([1, 4])
                     .style(theme::text_button)
                     .on_press(Message::Source(commit.url.clone()))
@@ -781,12 +784,12 @@ pub fn timeline_tail<'a>(timeline: &EntryTimeline) -> Option<Element<'a, Message
         any = true;
     }
     if timeline.edited {
-        list = list.push(text(EDITED_LINE).size(12).style(theme::muted));
+        list = list.push(text(EDITED_LINE).size(size::NOTE).style(theme::muted));
         any = true;
     }
     if let Some(work_id) = &timeline.work_id {
         list = list.push(
-            button(text("원본 열기").size(12))
+            button(text("원본 열기").size(size::SMALL_CONTROL))
                 .padding([2, 6])
                 .style(theme::text_button)
                 .on_press(Message::OpenOriginal(work_id.clone())),
@@ -812,37 +815,39 @@ pub fn group_view(app: &App) -> Element<'_, Message> {
         let timeline = group.timelines.get(&entry.id).unwrap_or(&unknown);
         let (preview, cut) = card_fold(entry, timeline);
         let body = if entry.body.trim().is_empty() {
-            text("내용이 없습니다.").size(13).style(theme::muted)
+            text("내용이 없습니다.")
+                .size(size::RECORD_BODY)
+                .style(theme::muted)
         } else if unfolded {
-            text(entry.body.trim()).size(13)
+            text(entry.body.trim()).size(size::RECORD_BODY)
         } else {
-            text(preview).size(13)
+            text(preview).size(size::RECORD_BODY)
         };
         let mut controls = row![].spacing(8).align_y(iced::Alignment::Center);
         if cut {
             controls = controls.push(
-                button(text(if unfolded { "접기" } else { "전체 보기" }).size(12))
+                button(text(if unfolded { "접기" } else { "전체 보기" }).size(size::SMALL_CONTROL))
                     .style(theme::text_button)
                     .on_press(message(Action::ToggleCard(entry.id.clone()))),
             );
         }
         if !entry.source_url.is_empty() {
             controls = controls.push(
-                button(text("출처 열기").size(12))
+                button(text("출처 열기").size(size::SMALL_CONTROL))
                     .style(theme::text_button)
                     .on_press(Message::Source(entry.source_url.clone())),
             );
         }
         controls = controls.push(space().width(Length::Fill)).push(
-            button(text("수정").size(12))
+            button(text("수정").size(size::SMALL_CONTROL))
                 .on_press_maybe(enabled.then(|| message(Action::EditCard(entry.id.clone())))),
         );
         // Reading order: title, start (or source/typed time), the record,
         // completion or status, then commits and the original.
         let mut card = column![
-            text(&entry.title).size(15),
+            text(&entry.title).size(size::LEAD),
             text(crate::views::kind_label(&entry.kind))
-                .size(12)
+                .size(size::NOTE)
                 .style(theme::muted),
             reference_view(&entry.date, timeline),
             body,
@@ -862,9 +867,13 @@ pub fn group_view(app: &App) -> Element<'_, Message> {
     let read = group.entries.len() as u32;
     if read < group.total {
         cards = cards.push(if group.loading_more {
-            Element::from(text("기록 불러오는 중…").size(12).style(theme::muted))
+            Element::from(
+                text("기록 불러오는 중…")
+                    .size(size::NOTE)
+                    .style(theme::muted),
+            )
         } else {
-            button(text(format!("기록 더 보기 · {read}/{}개", group.total)).size(13))
+            button(text(format!("기록 더 보기 · {read}/{}개", group.total)).size(size::CONTROL))
                 .padding([7, 10])
                 .style(theme::secondary)
                 .on_press(message(Action::GroupMore))
@@ -872,9 +881,9 @@ pub fn group_view(app: &App) -> Element<'_, Message> {
         });
     }
     column![
-        text(project).size(21),
+        text(project).size(size::GROUP_TITLE),
         text(format!("{} · 기록 {}개", group.date, group.total.max(read)))
-            .size(12)
+            .size(size::NOTE)
             .style(theme::muted),
         scrollable(cards).spacing(SCROLL_GAP).height(Length::Fill),
         row![

@@ -1,4 +1,5 @@
 //! Mouse choices for the editor's year, month and day fields.
+use crate::theme::size;
 use crate::{app::Message, theme, views::WEEKDAYS};
 use chrono::{Datelike, NaiveDate};
 use iced::widget::{button, column, container, grid, row, space, text};
@@ -89,7 +90,7 @@ impl Picker {
     fn choice(&self, label: String, date: NaiveDate) -> Element<'static, Message> {
         button(
             text(label)
-                .size(13)
+                .size(size::CONTROL)
                 .width(Length::Fill)
                 .align_x(Alignment::Center),
         )
@@ -110,7 +111,7 @@ impl Picker {
             Part::Month => format!("{:04}년", self.page.year()),
             Part::Day => format!("{:04}년 {}월", self.page.year(), self.page.month()),
         };
-        let mut header = row![text(heading).size(14), space().width(Length::Fill)]
+        let mut header = row![text(heading).size(size::BODY), space().width(Length::Fill)]
             .align_y(Alignment::Center)
             .spacing(4);
         if self.part != Part::Month {
@@ -121,7 +122,7 @@ impl Picker {
             };
             for (label, direction) in labels.into_iter().zip([-1, 1]) {
                 header = header.push(
-                    button(text(label).size(12))
+                    button(text(label).size(size::SMALL_CONTROL))
                         .padding([4, 6])
                         .style(theme::secondary)
                         .on_press_maybe(
@@ -146,7 +147,7 @@ impl Picker {
             Part::Day => {
                 let weekdays = WEEKDAYS.into_iter().map(|label| {
                     text(label)
-                        .size(12)
+                        .size(size::NOTE)
                         .width(Length::Fill)
                         .align_x(Alignment::Center)
                         .style(theme::muted)

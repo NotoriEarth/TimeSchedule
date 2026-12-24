@@ -609,16 +609,58 @@ pub(crate) fn migrate_to(connection: &mut Connection, target: i64) -> Result<(),
         crate::timeline::migrate_v7(&transaction)?;
     }
     if version < 8 && target >= 8 {
-        crate::portfolio::migrate(&transaction)?;
+        // The view reads `diary_entries`, `entry_evidence` and `project_record_receipts`.
+        // Nothing has queried it since 0.45.0, and it stays because existing databases
+        // have it. SQLite checks a view when a table is renamed, so a later step that
+        // rebuilds one of those three tables must drop this view first.
+        transaction
+            .execute_batch("CREATE VIEW project_experiences AS
+         SELECT e.id,e.project_id,e.kind,e.title,e.date,e.source_url,
+           r.revision,r.work_id,json_extract(r.payload,'$.summary') AS summary,
+           COALESCE(e.body=json_extract(r.managed_snapshot,'$.body'),0) AS intact,
+           CASE WHEN e.body=json_extract(r.managed_snapshot,'$.body') THEN
+             COALESCE(NULLIF(json_extract(r.payload,'$.detail'),''),json_extract(r.payload,'$.summary'),e.body)
+             ELSE e.body END AS experience_text, COALESCE(h.commits,'[]') AS commits,h.status
+         FROM diary_entries e LEFT JOIN entry_evidence h ON h.entry_id=e.id
+         LEFT JOIN project_record_receipts r ON r.work_id=h.work_id AND r.entry_id=e.id
+         WHERE e.project_id IS NOT NULL AND
+         (e.kind IN ('design','development','troubleshooting') OR
+          (e.kind='summary' AND e.source_ref LIKE 'space-work:%' AND e.title LIKE '설계 경험 · %'));
+         CREATE TABLE portfolio_answers(
+           project_id TEXT PRIMARY KEY REFERENCES projects(id) ON DELETE CASCADE,
+           answer TEXT NOT NULL);
+         CREATE TABLE portfolio_editions(
+           project_id TEXT PRIMARY KEY REFERENCES projects(id) ON DELETE CASCADE,
+           revision INTEGER NOT NULL, folder TEXT NOT NULL, markdown TEXT NOT NULL, evidence TEXT NOT NULL,
+           published INTEGER NOT NULL DEFAULT 0);
+         PRAGMA user_version=8;")
+            .map_err(database_error)?;
     }
     if version < 9 && target >= 9 {
         crate::codex_chats::migrate(&transaction)?;
     }
     if version < 10 && target >= 10 {
-        crate::portfolio::migrate_v10(&transaction)?;
+        transaction
+            .execute_batch("ALTER TABLE portfolio_editions RENAME TO portfolio_v9;
+        CREATE TABLE portfolio_editions(
+          project_id TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+          revision INTEGER NOT NULL, folder TEXT NOT NULL, markdown TEXT NOT NULL, evidence TEXT NOT NULL,
+          published INTEGER NOT NULL, selection TEXT, last_used INTEGER NOT NULL,
+          PRIMARY KEY(project_id,revision));
+        INSERT INTO portfolio_editions SELECT *,NULL,revision FROM portfolio_v9;
+        DROP TABLE portfolio_v9;
+        PRAGMA user_version=10;")
+            .map_err(database_error)?;
     }
     if version < 11 && target >= 11 {
-        crate::chat_experiences::migrate(&transaction)?;
+        transaction
+            .execute_batch(
+                "CREATE TABLE chat_experience_receipts(
+        project_id TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+        chat_id TEXT NOT NULL, kind TEXT NOT NULL, entry_id TEXT NOT NULL,
+        PRIMARY KEY(project_id,chat_id,kind)); PRAGMA user_version=11;",
+            )
+            .map_err(database_error)?;
     }
     if version < 12 && target >= 12 {
         transaction.execute_batch("ALTER TABLE portfolio_editions ADD COLUMN terra_source TEXT; PRAGMA user_version=12;").map_err(database_error)?;
@@ -792,6 +834,60 @@ fn note_from_row(row: &Row<'_>) -> rusqlite::Result<Note> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Portfolios written before 0.45.0 and the role answered for them are kept: the
+    /// app no longer opens them, and no step may drop them.
+    #[test]
+    fn a_v9_portfolio_edition_and_its_role_answer_survive_every_later_step() {
+        let mut c = Connection::open_in_memory().unwrap();
+        c.execute_batch("PRAGMA foreign_keys=ON").unwrap();
+        migrate_to(&mut c, 9).unwrap();
+        c.execute_batch(
+            "INSERT INTO projects VALUES('p','앱','','','2026-11-19T00:00:00Z');
+             INSERT INTO portfolio_answers VALUES('p','서버를 맡았다');
+             INSERT INTO portfolio_editions(project_id,revision,folder,markdown,evidence,published)
+             VALUES('p',3,'f','편집한 문장','근거',1);",
+        )
+        .unwrap();
+        migrate(&mut c).unwrap();
+        let version: i64 = c
+            .query_row("PRAGMA user_version", [], |r| r.get(0))
+            .unwrap();
+        assert_eq!(version, SCHEMA_VERSION);
+        let kept: Vec<rusqlite::types::Value> = c
+            .query_row(
+                "SELECT project_id,revision,folder,markdown,evidence,published,selection,
+                   last_used,terra_source,carried_edit FROM portfolio_editions",
+                [],
+                |r| (0..10).map(|i| r.get(i)).collect(),
+            )
+            .unwrap();
+        use rusqlite::types::Value::{Integer, Null, Text};
+        assert_eq!(
+            kept,
+            [
+                Text("p".into()),
+                Integer(3),
+                Text("f".into()),
+                Text("편집한 문장".into()),
+                Text("근거".into()),
+                Integer(1),
+                Null,
+                Integer(3),
+                Null,
+                Null
+            ]
+        );
+        let answer: String = c
+            .query_row("SELECT answer FROM portfolio_answers", [], |r| r.get(0))
+            .unwrap();
+        assert_eq!(answer, "서버를 맡았다");
+        // The view that no code reads any more still answers.
+        let experiences: i64 = c
+            .query_row("SELECT COUNT(*) FROM project_experiences", [], |r| r.get(0))
+            .unwrap();
+        assert_eq!(experiences, 0);
+    }
 
     #[test]
     fn guarded_event_save_rejects_stale_versions_and_retains_newer_content() {

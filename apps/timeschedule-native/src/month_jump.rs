@@ -1,4 +1,5 @@
 //! Shared Windows-like year/month picker. Browsing only changes its local draft.
+use crate::theme::size;
 use crate::{
     app::{App, Message},
     theme,
@@ -220,7 +221,7 @@ fn tile(
     action: Option<JumpMessage>,
 ) -> Element<'static, Message> {
     button(
-        container(text(label).size(15))
+        container(text(label).size(size::LEAD))
             .center_x(Length::Fill)
             .center_y(Length::Fill),
     )
@@ -267,26 +268,26 @@ pub fn view(app: &App) -> Element<'_, Message> {
                 jump.decade,
                 (jump.decade + 9).min(LAST_YEAR)
             ))
-            .size(16),
+            .size(size::SUBTITLE),
         )
         .padding([4, 6])
         .into()
     } else {
         tooltip(
-            button(text(format!("{}년", jump.year)).size(16))
+            button(text(format!("{}년", jump.year)).size(size::SUBTITLE))
                 .padding([4, 6])
                 .style(theme::text_button)
                 .on_press(msg(JumpMessage::ShowYears)),
-            text("연도 선택").size(12),
+            text("연도 선택").size(size::NOTE),
             tooltip::Position::Bottom,
         )
         .into()
     };
-    let previous = button(text("↑").size(20))
+    let previous = button(text("↑").size(size::GLYPH_LARGE))
         .padding([0, 10])
         .style(theme::text_button)
         .on_press_maybe(jump.can_page(-1).then(|| msg(JumpMessage::Page(-1))));
-    let next = button(text("↓").size(20))
+    let next = button(text("↓").size(size::GLYPH_LARGE))
         .padding([0, 10])
         .style(theme::text_button)
         .on_press_maybe(jump.can_page(1).then(|| msg(JumpMessage::Page(1))));
@@ -300,7 +301,7 @@ pub fn view(app: &App) -> Element<'_, Message> {
             } else {
                 "이전 연도"
             })
-            .size(12),
+            .size(size::NOTE),
             tooltip::Position::Bottom
         ),
         tooltip(
@@ -310,7 +311,7 @@ pub fn view(app: &App) -> Element<'_, Message> {
             } else {
                 "다음 연도"
             })
-            .size(12),
+            .size(size::NOTE),
             tooltip::Position::Bottom
         )
     ]
@@ -352,7 +353,7 @@ pub fn view(app: &App) -> Element<'_, Message> {
         } else {
             "월을 선택하면 바로 이동합니다."
         })
-        .size(12)
+        .size(size::NOTE)
         .style(theme::muted),
         row![
             button(
@@ -361,13 +362,13 @@ pub fn view(app: &App) -> Element<'_, Message> {
                 } else {
                     "날짜 직접 입력"
                 })
-                .size(12)
+                .size(size::SMALL_CONTROL)
             )
             .padding([5, 6])
             .style(theme::text_button)
             .on_press(msg(JumpMessage::ToggleDate)),
             space().width(Length::Fill),
-            button(text("취소").size(12))
+            button(text("취소").size(size::SMALL_CONTROL))
                 .padding([5, 10])
                 .style(theme::text_button)
                 .on_press(msg(JumpMessage::Cancel))
@@ -392,7 +393,7 @@ pub fn view(app: &App) -> Element<'_, Message> {
         );
     }
     if !jump.error.is_empty() {
-        content = content.push(text(&jump.error).size(12).style(theme::danger));
+        content = content.push(text(&jump.error).size(size::NOTE).style(theme::danger));
     }
     container(content)
         .padding(12)

@@ -1,4 +1,5 @@
 //! Desktop calendar presentation; native window attachment stays in the adapter.
+use crate::theme::size;
 use crate::{
     app::{App, Message, NativeAction},
     month_jump::{JumpField, JumpMessage},
@@ -86,7 +87,7 @@ mod tests {
 }
 
 fn control<'a>(label: &'a str, message: Message) -> iced::widget::Button<'a, Message> {
-    button(text(label).size(12))
+    button(text(label).size(size::WIDGET_BUTTON))
         .padding([5, 8])
         .style(theme::text_button)
         .on_press(message)
@@ -123,7 +124,7 @@ pub fn view(app: &App) -> Element<'_, Message> {
             base
         } else {
             let grip = mouse_area(
-                container(text("↘").size(18))
+                container(text("↘").size(size::WIDGET_GRIP))
                     .center_x(26)
                     .center_y(26)
                     .style(move |_| {
@@ -151,10 +152,14 @@ fn content(app: &App, width: f32) -> iced::widget::Column<'_, Message> {
     let font = a.font;
     let background_alpha = f32::from(app.preferences.widget_opacity) / 100.0;
     let today = Local::now().date_naive();
-    let heading_size = if width < 420.0 { 20 } else { 24 };
+    let heading_size = if width < 420.0 {
+        size::WIDGET_HEADING_NARROW
+    } else {
+        size::WIDGET_HEADING
+    };
     let heading = column![
         text(today_summary(today, &app.snapshot.today))
-            .size(11)
+            .size(size::WIDGET_LABEL)
             .font(font)
             .color(p.muted),
         row![
@@ -205,7 +210,7 @@ fn content(app: &App, width: f32) -> iced::widget::Column<'_, Message> {
     .align_y(Alignment::Center);
     if !app.preferences.widget_locked {
         actions = actions.push(
-            mouse_area(container(text("이동").size(11)).padding(6))
+            mouse_area(container(text("이동").size(size::WIDGET_LABEL)).padding(6))
                 .on_press(Message::DragWidget)
                 .interaction(iced::mouse::Interaction::Grab),
         );
@@ -222,7 +227,7 @@ fn content(app: &App, width: f32) -> iced::widget::Column<'_, Message> {
         headings = headings.push(
             container(
                 text(if width < 420.0 { &label[..3] } else { label })
-                    .size(11)
+                    .size(size::WIDGET_LABEL)
                     .font(font)
                     .color(if i == 0 {
                         p.rose
@@ -281,7 +286,12 @@ fn content(app: &App, width: f32) -> iced::widget::Column<'_, Message> {
                 ]
                 .align_y(Alignment::Center);
                 if is_today && size.width >= 90.0 {
-                    date_row = date_row.push(text("TODAY").size(9).font(font).color(p.accent));
+                    date_row = date_row.push(
+                        text("TODAY")
+                            .size(size::WIDGET_TODAY)
+                            .font(font)
+                            .color(p.accent),
+                    );
                 }
                 let mut lines = column![date_row].spacing(CONTENT_GAP);
                 let remaining = (size.height - a.date_height - CONTENT_GAP).max(0.0);
@@ -369,7 +379,7 @@ fn content(app: &App, width: f32) -> iced::widget::Column<'_, Message> {
                 range.to.format("%Y.%m.%d"),
                 app.preferences.widget.weeks
             ))
-            .size(11)
+            .size(size::WIDGET_LABEL)
             .font(font)
             .color(p.muted),
             body.height(Length::Fill)
@@ -379,14 +389,14 @@ fn content(app: &App, width: f32) -> iced::widget::Column<'_, Message> {
     }
     if !app.widget_attached {
         body = body.push(
-            button(text("바탕화면 연결 재시도").size(11))
+            button(text("바탕화면 연결 재시도").size(size::WIDGET_LABEL))
                 .style(theme::text_button)
                 .on_press(Message::Native(NativeAction::Attach)),
         );
     }
     if !app.error.is_empty() {
         body = body.push(
-            container(text(&app.error).size(11).color(p.danger))
+            container(text(&app.error).size(size::WIDGET_LABEL).color(p.danger))
                 .padding(4)
                 .style(panel),
         );

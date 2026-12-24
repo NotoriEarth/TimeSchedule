@@ -7,6 +7,79 @@ use iced::{
 use std::sync::LazyLock;
 use timeschedule_desktop::preferences::AppTheme;
 
+/// Every text size of the app, by what the text is for. A screen names one of these
+/// instead of writing a number, so a size is changed here once for all its texts.
+/// The day cells of the desktop widget are not here: the user sets those in 설정 › 위젯.
+pub mod size {
+    // Texts, largest first.
+    /// The title of a screen or a dialog.
+    pub const TITLE: f32 = 23.0;
+    /// A heading inside a screen, and the title of a card.
+    pub const SUBTITLE: f32 = 16.0;
+    /// Text that names no size, among it the title and the body in the editor.
+    pub const DEFAULT: f32 = 16.0;
+    /// A line that leads into the text under it.
+    pub const LEAD: f32 = 15.0;
+    /// Text to read, what is typed into a field, and 저장하기.
+    pub const BODY: f32 = 14.0;
+    /// The text of a record that is opened in a list.
+    pub const RECORD_BODY: f32 = 13.0;
+    /// Buttons, rows of a list, and what a screen says about a state or an error.
+    pub const CONTROL: f32 = 13.0;
+    /// Buttons that stand back: on a card, in a small window, 월간 and 삭제.
+    pub const SMALL_CONTROL: f32 = 12.0;
+    /// The quiet lines beside those, and the labels over a field or a column.
+    pub const NOTE: f32 = 12.0;
+    /// The smallest buttons and references.
+    pub const TINY: f32 = 11.0;
+
+    // Texts that one place has, largest first.
+    /// 주간: the month beside the week.
+    pub const WEEK_MONTH: f32 = 32.0;
+    /// 월간: the chosen day in the panel on the right.
+    pub const DAY_HEADING: f32 = 26.0;
+    /// 주간: the day number of each column.
+    pub const WEEK_DAY: f32 = 25.0;
+    /// The project a group of records belongs to.
+    pub const GROUP_TITLE: f32 = 21.0;
+    /// The day on top of the quick window.
+    pub const QUICK_TITLE: f32 = 20.0;
+    /// The question before a category is deleted.
+    pub const QUESTION: f32 = 19.0;
+    /// "TimeSchedule" on top of the menu.
+    pub const APP_NAME: f32 = 17.0;
+    /// The screens in the menu on the left.
+    pub const MENU: f32 = 14.0;
+    /// What is typed into the search box.
+    pub const SEARCH: f32 = 12.0;
+    /// The items in a day cell of the month.
+    pub const MONTH_CELL: f32 = 12.0;
+
+    // Marks of one character.
+    /// ⠿, ↑ and ↓.
+    pub const GLYPH_LARGE: f32 = 20.0;
+    /// +, ↻, □ and ✓.
+    pub const GLYPH: f32 = 18.0;
+    /// The ● of the AI connections in the settings.
+    pub const MCP_DOT: f32 = 14.0;
+    /// The ● before a state.
+    pub const DOT: f32 = 11.0;
+    /// The ● on a project card.
+    pub const CARD_DOT: f32 = 10.0;
+    /// The arrow in a time field.
+    pub const INPUT_ARROW: f32 = 10.0;
+
+    // The frame of the desktop widget.
+    /// The year and the month.
+    pub const WIDGET_HEADING: f32 = 24.0;
+    /// The same in a widget narrower than 420.
+    pub const WIDGET_HEADING_NARROW: f32 = 20.0;
+    pub const WIDGET_GRIP: f32 = 18.0;
+    pub const WIDGET_BUTTON: f32 = 12.0;
+    pub const WIDGET_LABEL: f32 = 11.0;
+    pub const WIDGET_TODAY: f32 = 9.0;
+}
+
 #[derive(Clone, Copy)]
 pub struct Colors {
     pub background: Color,

@@ -80,14 +80,25 @@ impl Fixture {
     }
 
     fn entry(&self, date: &str, title: &str, body: &str, source_ref: Option<&str>) -> String {
+        self.entry_of("development", date, title, body, source_ref)
+    }
+
+    fn entry_of(
+        &self,
+        kind: &str,
+        date: &str,
+        title: &str,
+        body: &str,
+        source_ref: Option<&str>,
+    ) -> String {
         let id = uuid::Uuid::new_v4().to_string();
         self.store
             .connection()
             .unwrap()
             .execute(
                 "INSERT INTO diary_entries(id,project_id,date,kind,title,body,source_ref,source_body,updated_at)
-                 VALUES(?1,?2,?3,'development',?4,?5,?6,?5,'2026-11-20T00:00:00Z')",
-                rusqlite::params![id, self.project, date, title, body, source_ref],
+                 VALUES(?1,?2,?3,?7,?4,?5,?6,?5,'2026-11-20T00:00:00Z')",
+                rusqlite::params![id, self.project, date, title, body, source_ref, kind],
             )
             .unwrap();
         id
@@ -128,6 +139,22 @@ fn the_bundle_holds_the_project_daily_records_in_order_and_its_records_without_c
     f.day("2026-11-22", "someone-else", ("ai", "human_approved"));
     let agent = f.entry("2026-11-21", "자동", "개발 본문", Some("space-work:1"));
     let manual = f.entry("2026-11-19", "손", "직접 쓴 본문", None);
+    // Experiences confirmed before 0.45.0. No code writes these prefixes any more, and
+    // the records that have them stay part of the bundle.
+    let experience = f.entry_of(
+        "design",
+        "2026-11-20",
+        "경험",
+        "확인한 경험 본문",
+        Some("chat-experience:p:c:design"),
+    );
+    let reviewed = f.entry_of(
+        "troubleshooting",
+        "2026-11-18",
+        "검토",
+        "검토한 경험 본문",
+        Some("manual-review:1"),
+    );
     f.entry("2026-11-21", "채팅", "채팅 발췌 본문", Some("codex-chat:1"));
     f.entry(
         "2026-11-21",
@@ -147,8 +174,23 @@ fn the_bundle_holds_the_project_daily_records_in_order_and_its_records_without_c
         d.warnings
     );
     let ids: Vec<&str> = d.records.iter().map(|r| r.id.as_str()).collect();
-    assert_eq!(ids, [manual.as_str(), agent.as_str()]);
+    assert_eq!(
+        ids,
+        [
+            reviewed.as_str(),
+            manual.as_str(),
+            experience.as_str(),
+            agent.as_str()
+        ]
+    );
     let text = d.render();
+    for (id, day, title, body) in [
+        (&reviewed, "2026-11-18", "검토", "검토한 경험 본문"),
+        (&experience, "2026-11-20", "경험", "확인한 경험 본문"),
+    ] {
+        assert!(text.contains(&format!("### [R:{id}] {day} · 확인한 경험 · {title}")));
+        assert!(text.contains(body));
+    }
     assert!(text.contains("상태: 완료 · 2026-12-01"));
     assert!(text.contains("[D:2026-11-20:결정:1] SQLite FTS를 쓴다 / 이유: 이유 기록 없음 / 버린 대안: 외부 검색 서버 / 제안: AI / 확정: 사람 승인"));
     assert!(text.contains(&format!(

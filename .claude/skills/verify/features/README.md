@@ -58,4 +58,4 @@ These surfaces have no feature file. Verifying a change to one of them starts wi
 - Desktop widget, quick schedule window, year and month picker, tray menu
 - Week diary, projects, record archive, undated events, notes, categories
 - Record command line (`record enqueue`, `drain`, `status`) and automatic development records
-- AI connection helper, token reissue, chat capture, portfolio generation (see "Never do this" in the skill before touching them)
+- AI connection helper, token reissue, chat capture, daily and project record generation (see "Never do this" in the skill before touching them)
