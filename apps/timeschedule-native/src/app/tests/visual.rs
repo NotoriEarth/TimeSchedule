@@ -4021,7 +4021,10 @@ fn automatic_record_card_and_detail_show_its_timeline_and_original() {
         .into_iter()
         .find(|e| e.id == id)
         .unwrap();
-    let folded = calendar_texts(crate::views::entry_card(&app, &row), Size::new(620., 900.));
+    let folded = calendar_texts(
+        crate::views::records::entry_card(&app, &row),
+        Size::new(620., 900.),
+    );
     in_order(
         &folded,
         &["+ 원인과 검증 범위", order[1], "작업 배경과 결론"],
@@ -4033,7 +4036,10 @@ fn automatic_record_card_and_detail_show_its_timeline_and_original() {
         "{folded:?}"
     );
     run_message(&mut app, Message::ToggleEntry(id.clone()));
-    let open = calendar_texts(crate::views::entry_card(&app, &row), Size::new(620., 900.));
+    let open = calendar_texts(
+        crate::views::records::entry_card(&app, &row),
+        Size::new(620., 900.),
+    );
     in_order(
         &open,
         &[
@@ -4111,8 +4117,12 @@ fn a_start_restored_on_opening_stays_after_folding_the_card_again() {
         .unwrap();
     assert_eq!(row.timeline.started_at, None);
     let started = "작업 시작 · 2026-10-31 09:05";
-    let card =
-        |app: &App| calendar_texts(crate::views::entry_card(app, &row), Size::new(620., 900.));
+    let card = |app: &App| {
+        calendar_texts(
+            crate::views::records::entry_card(app, &row),
+            Size::new(620., 900.),
+        )
+    };
     let before = card(&app);
     assert!(!before.iter().any(|s| s == started), "{before:?}");
 
@@ -4170,7 +4180,7 @@ fn project_page_groups_the_same_records_by_date_newest_first() {
         form.save(&store).unwrap();
     }
     run_message(&mut app, Message::Project(Some(project.clone())));
-    let groups = crate::views::date_groups(&app.snapshot.entries);
+    let groups = crate::views::records::date_groups(&app.snapshot.entries);
     let shape: Vec<_> = groups
         .iter()
         .map(|(d, e)| (d.to_string(), e.len()))
@@ -4182,7 +4192,7 @@ fn project_page_groups_the_same_records_by_date_newest_first() {
     );
     let labels = calendar_texts(crate::views::projects(&app), Size::new(900., 1400.));
     let year = chrono::Datelike::year(&chrono::Local::now());
-    let day = |date: &str| crate::views::date_heading(date, year);
+    let day = |date: &str| crate::views::records::date_heading(date, year);
     let heading = format!("{} · 2건", day(&app.selected.to_string()));
     let at = |s: &str| {
         labels
@@ -4254,7 +4264,8 @@ fn project_heading_counts_every_record_of_a_date_past_the_first_200() {
     let store = app.store.clone().unwrap();
     let project = store.list_projects().unwrap()[0].id.clone();
     let today = app.selected.to_string();
-    let heading = crate::views::date_heading(&today, chrono::Datelike::year(&chrono::Local::now()));
+    let heading =
+        crate::views::records::date_heading(&today, chrono::Datelike::year(&chrono::Local::now()));
     // The fixture's record and 200 more on one date.
     for n in 1..=200 {
         let mut form = Form::new(Kind::Entry, today.clone(), Some(project.clone()));
@@ -4624,7 +4635,7 @@ fn render_project_record_previews() {
 
 #[test]
 fn a_project_date_heading_names_the_weekday_and_drops_this_year() {
-    use crate::views::date_heading;
+    use crate::views::records::date_heading;
     assert_eq!(date_heading("2026-11-24", 2026), "11월 24일 (화)");
     assert_eq!(date_heading("2025-11-24", 2026), "2025년 11월 24일 (월)");
     assert_eq!(date_heading("날짜 없음", 2026), "날짜 없음");
@@ -4644,7 +4655,10 @@ fn a_project_says_what_is_missing_instead_of_hiding_it() {
         .unwrap();
     run_message(&mut app, Message::Project(Some(project.id)));
     let labels = calendar_texts(crate::views::projects(&app), Size::new(900., 1400.));
-    for label in [crate::views::NO_REPO_HINT, crate::views::NO_PROJECT_RECORDS] {
+    for label in [
+        crate::views::project::NO_REPO_HINT,
+        crate::views::project::NO_PROJECT_RECORDS,
+    ] {
         assert!(labels.iter().any(|s| s == label), "{label}: {labels:?}");
     }
     // No empty line stands in for the missing description.
@@ -4709,7 +4723,7 @@ fn a_failed_load_never_calls_the_next_project_empty() {
     let says_empty = |app: &App| {
         calendar_texts(crate::views::projects(app), Size::new(900., 1400.))
             .iter()
-            .any(|s| s == crate::views::NO_PROJECT_RECORDS)
+            .any(|s| s == crate::views::project::NO_PROJECT_RECORDS)
     };
     run_message(&mut app, Message::Project(Some(empty.id.clone())));
     assert!(says_empty(&app));
@@ -5112,7 +5126,7 @@ fn the_project_picker_replaces_the_list_inside_the_screen() {
     let size = Size::new(1160., 1600.);
     // The picker offers all projects first, then each project, and shows the open one.
     let project = app.snapshot.projects[0].clone();
-    let (choices, selected) = crate::views::project_choices(&app);
+    let (choices, selected) = crate::views::project::project_choices(&app);
     let offered: Vec<_> = choices
         .iter()
         .map(|c| (c.id.clone(), c.title.as_str()))
@@ -5120,19 +5134,21 @@ fn the_project_picker_replaces_the_list_inside_the_screen() {
     assert_eq!(
         offered,
         vec![
-            (None, crate::views::ALL_PROJECTS),
+            (None, crate::views::project::ALL_PROJECTS),
             (Some(project.id.clone()), project.title.as_str())
         ]
     );
     assert_eq!(selected.map(|c| c.id), Some(None));
     run_message(&mut app, Message::Project(Some(project.id.clone())));
-    let (_, selected) = crate::views::project_choices(&app);
+    let (_, selected) = crate::views::project::project_choices(&app);
     assert_eq!(selected.map(|c| c.id), Some(Some(project.id.clone())));
     // The list of buttons inside the screen is gone: the project's name is the heading
     // alone, and no "모든 프로젝트" button is drawn.
     let body = calendar_texts(crate::views::projects(&app), size);
     assert!(
-        !body.iter().any(|s| s == crate::views::ALL_PROJECTS),
+        !body
+            .iter()
+            .any(|s| s == crate::views::project::ALL_PROJECTS),
         "{body:?}"
     );
     assert!(!body.iter().any(|s| *s == project.title), "{body:?}");
@@ -5222,7 +5238,7 @@ fn a_project_shows_its_repository_and_capture_as_states_and_buttons() {
     let labels = |app: &App| calendar_texts(crate::views::projects(app), size);
     // No repository: its state in words, the hint, and the edit button beside it.
     let shown = labels(&app);
-    for label in ["Git 저장소", "미연결", crate::views::NO_REPO_HINT] {
+    for label in ["Git 저장소", "미연결", crate::views::project::NO_REPO_HINT] {
         assert!(shown.iter().any(|s| s == label), "{label}: {shown:?}");
     }
     assert!(!shown.iter().any(|s| s == "채팅 자동 수집"), "{shown:?}");
@@ -5245,7 +5261,9 @@ fn a_project_shows_its_repository_and_capture_as_states_and_buttons() {
     for label in ["연결됨", r"C:\work\example", "채팅 자동 수집", "꺼짐"] {
         assert!(shown.iter().any(|s| s == label), "{label}: {shown:?}");
     }
-    assert!(!shown.iter().any(|s| s == crate::views::NO_REPO_HINT));
+    assert!(!shown
+        .iter()
+        .any(|s| s == crate::views::project::NO_REPO_HINT));
     let id = project.id.clone();
     assert!(matches!(
         press(&app, "켜기").as_slice(),
@@ -5373,11 +5391,11 @@ fn completing_the_open_project_keeps_today_shows_it_at_once_and_undoing_clears_i
 fn a_completion_day_drops_only_this_year() {
     let this = Local::now().year();
     assert_eq!(
-        crate::views::completed_label(&format!("{this}-12-01")),
+        crate::views::project::completed_label(&format!("{this}-12-01")),
         "완료 · 12월 1일"
     );
     assert_eq!(
-        crate::views::completed_label(&format!("{}-03-09", this - 1)),
+        crate::views::project::completed_label(&format!("{}-03-09", this - 1)),
         format!("완료 · {}년 3월 9일", this - 1)
     );
 }
@@ -5627,7 +5645,7 @@ fn all_projects_shows_a_card_per_project_that_opens_it() {
     run_message(&mut app, Message::Navigate(Page::Projects));
     let size = Size::new(1160., 1600.);
     let labels = calendar_texts(crate::views::projects(&app), size);
-    let heading = crate::views::date_heading(
+    let heading = crate::views::records::date_heading(
         &app.selected.to_string(),
         chrono::Datelike::year(&chrono::Local::now()),
     );
@@ -5665,7 +5683,9 @@ fn project_cards_wait_for_their_own_read_and_say_when_there_are_none() {
     let size = Size::new(1160., 1600.);
     let labels = calendar_texts(crate::views::projects(&app), size);
     assert!(
-        labels.iter().any(|s| s == crate::views::NO_PROJECTS),
+        labels
+            .iter()
+            .any(|s| s == crate::views::project::NO_PROJECTS),
         "{labels:?}"
     );
     // Counts read for a calendar are not passed off as this screen's.
@@ -5730,7 +5750,9 @@ fn project_cards_never_pass_a_failed_read_off_as_current() {
         app.view_generation,
         Err("읽기 실패".into()),
     ));
-    assert!(!labels(&app).iter().any(|s| s == crate::views::NO_PROJECTS));
+    assert!(!labels(&app)
+        .iter()
+        .any(|s| s == crate::views::project::NO_PROJECTS));
 }
 
 #[test]

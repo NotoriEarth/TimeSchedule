@@ -3993,7 +3993,7 @@ mod tests {
         assert!(app.notice.contains("작업") && app.notice.contains("2일"));
         assert!(app.notice.contains("‘기록’ 탭"), "{}", app.notice);
         assert_eq!(
-            crate::views::past_days_question(&days),
+            crate::views::project::past_days_question(&days),
             "지난 대화가 2일 있습니다 (2026-11-10 ~ 2026-11-12). 모두 정리하면 모델을 2번 부릅니다."
         );
         // Not now: nothing is made and the question is gone.
